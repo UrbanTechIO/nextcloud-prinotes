@@ -14,6 +14,9 @@ import 'package:prinotes/features/notes/presentation/note_editor_screen.dart';
 import 'package:prinotes/features/notes/presentation/note_list_screen.dart';
 import 'package:prinotes/features/notes/presentation/widgets/note_options_sheet.dart';
 import 'package:prinotes/features/notes/providers/notes_provider.dart';
+import 'package:prinotes/features/tour/tour.dart';
+
+import 'tour_walk.dart';
 
 /// Answers every call with an empty map: enough for the screens, which only sync in the background.
 class _QuietApi extends Fake implements ApiClient {
@@ -139,6 +142,64 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('home'), findsOneWidget);
       expect((await db.getNoteById(id))!.title, 'New title');
+      await finish(tester);
+    });
+  });
+
+  group('guided tour', () {
+    Future<List<String>> walk(WidgetTester tester) => walkTour(tester);
+
+    testWidgets('the Notes page explains every control the first time', (tester) async {
+      await _addNote(db, 'Alpha');
+      await tester.pumpWidget(ProviderScope(
+        overrides: [...overrides(), tourSeenInitialProvider.overrideWithValue(<String>{})],
+        child: const MaterialApp(home: NoteListScreen()),
+      ));
+      final titles = await walk(tester);
+      expect(titles, ['New note', 'Your notes', 'Side menu', 'Search', 'Grid or list', 'Sync', 'More']);
+      await finish(tester);
+    });
+
+    testWidgets('the editor explains every control the first time', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 2.4; // a phone, upright (the editor's top bar needs ~412 dp)
+      addTearDown(tester.view.reset);
+      final id = await _addNote(db, 'Alpha');
+      final router = GoRouter(initialLocation: '/e', routes: [
+        GoRoute(path: '/', builder: (_, __) => const Text('home')),
+        GoRoute(path: '/e', builder: (_, __) => NoteEditorScreen(noteId: id)),
+      ]);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [...overrides(), tourSeenInitialProvider.overrideWithValue(<String>{})],
+        child: MaterialApp.router(routerConfig: router),
+      ));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      final titles = await walk(tester);
+      expect(titles, ['Title', 'Write or draw', 'Formatting', 'Add to the note', 'Tags', 'Saving', 'Note options']);
+
+      await tester.tap(find.byTooltip('Attach'));
+      final attach = await walk(tester);
+      expect(attach, ['Picture', 'Camera', 'Voice note', 'Scan text', 'Money block']);
+      await finish(tester);
+    });
+
+    testWidgets('drawing explains its tools the first time', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 2.4;
+      addTearDown(tester.view.reset);
+      final id = await _addNote(db, 'Alpha');
+      final router = GoRouter(initialLocation: '/e', routes: [
+        GoRoute(path: '/', builder: (_, __) => const Text('home')),
+        GoRoute(path: '/e', builder: (_, __) => NoteEditorScreen(noteId: id)),
+      ]);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [...overrides(), tourSeenInitialProvider.overrideWithValue(<String>{'editor'})],
+        child: MaterialApp.router(routerConfig: router),
+      ));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pump();
+      await tester.tap(find.text('Draw'));
+      expect(await walk(tester), ['Pen', 'Eraser', 'Colour', 'Undo', 'Clear']);
       await finish(tester);
     });
   });

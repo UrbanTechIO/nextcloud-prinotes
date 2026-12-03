@@ -1,3 +1,4 @@
+import '../../tour/tour.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -27,7 +28,9 @@ String missedText(String due, String today, String category) {
 /// A swipe swaps it in place for the next one; the dots show how many there are. The circle finishes
 /// the task, a tap anywhere else on the card opens it.
 class MissedTasksCard extends ConsumerStatefulWidget {
-  const MissedTasksCard({super.key});
+  /// The page tour points at the card through this key.
+  final GlobalKey? tourKey;
+  const MissedTasksCard({super.key, this.tourKey});
 
   @override
   ConsumerState<MissedTasksCard> createState() => _MissedTasksCardState();
@@ -42,6 +45,7 @@ class _MissedTasksCardState extends ConsumerState<MissedTasksCard> with SingleTi
     super.initState();
     _glow = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
   }
+  final _tour = GlobalKey();
   int? _currentId; // the task shown; kept by id so a finished or changed task does not shift the others
   int _index = 0;
 
@@ -130,10 +134,23 @@ class _MissedTasksCardState extends ConsumerState<MissedTasksCard> with SingleTi
       ),
     );
 
+    final seen = ref.watch(tourSeenProvider) ?? const <String>{};
     return Padding(
+      key: widget.tourKey,
       padding: const EdgeInsets.only(bottom: 8),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
+        // For someone who already knows the pages: this card alone.
+        TourOnFirstVisit(
+          id: 'missed',
+          enabled: seen.contains('notes') && seen.contains('todo'),
+          steps: () => [
+            TourStep(_tour, 'Missed tasks',
+                'Tasks past their due date show here. Swipe for the next one, tap the circle to finish it, or tap the card to open it. You can switch this card off in Settings, Tasks.'),
+          ],
+          child: const SizedBox.shrink(),
+        ),
         GestureDetector(
+          key: _tour,
           onHorizontalDragStart: missed.length < 2 ? null : (_) => _drag = 0,
           onHorizontalDragUpdate: missed.length < 2 ? null : (d) => _drag += d.delta.dx,
           onHorizontalDragEnd: missed.length < 2

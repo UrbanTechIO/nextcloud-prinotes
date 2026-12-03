@@ -1,3 +1,4 @@
+import '../../../tour/tour.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -838,6 +839,19 @@ class NotePageEditorState extends State<NotePageEditor> {
 
   // ── Toolbar ────────────────────────────────────────────────────────────────
 
+  // ── Guided tour ─────────────────────────────────────────────────────────────
+  /// The editor page's tour points at these (one editor is open at a time).
+  static final tourMode = GlobalKey(debugLabel: 'tour-mode'), tourFormat = GlobalKey(debugLabel: 'tour-format');
+  final _tColor = GlobalKey(), _tUndo = GlobalKey(), _tClear = GlobalKey();
+
+  List<TourStep> _drawTour() => [
+        TourStep(_penBtnKey, 'Pen', 'Draw with your finger or a pen. Tap the pen again to change its size.'),
+        TourStep(_eraserBtnKey, 'Eraser', 'Rub out lines. Tap it again to change its size.'),
+        TourStep(_tColor, 'Colour', 'Pick the ink colour.'),
+        TourStep(_tUndo, 'Undo', 'Take back the last line.'),
+        TourStep(_tClear, 'Clear', 'Remove the whole drawing. Tap Text to go back to typing.'),
+      ];
+
   Widget _buildToolbar() {
     final scheme = Theme.of(context).colorScheme;
     final inText = _mode == _EditorMode.text;
@@ -856,10 +870,15 @@ class NotePageEditorState extends State<NotePageEditor> {
         child: Row(
           children: [
             // Mode toggles
-            _modeBtn(Icons.text_fields_rounded, 'Text', inText,
-                () => setState(() => _mode = _EditorMode.text)),
-            _modeBtn(Icons.edit_rounded, 'Draw', inDraw,
-                () => setState(() => _mode = _EditorMode.draw)),
+            KeyedSubtree(
+              key: tourMode,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                _modeBtn(Icons.text_fields_rounded, 'Text', inText,
+                    () => setState(() => _mode = _EditorMode.text)),
+                _modeBtn(Icons.edit_rounded, 'Draw', inDraw,
+                    () => setState(() => _mode = _EditorMode.draw)),
+              ]),
+            ),
             Container(
                 width: 1,
                 height: 28,
@@ -879,12 +898,15 @@ class NotePageEditorState extends State<NotePageEditor> {
                   height: 28,
                   color: Colors.grey.shade300,
                   margin: const EdgeInsets.symmetric(horizontal: 4)),
-              // Bold
-              _fmtIconBtn(
-                Icons.format_bold,
-                'Bold',
-                style.containsKey(Attribute.bold.key),
-                () => _toggleInline(Attribute.bold, style),
+              // Bold (the editor tour points here for the formatting buttons)
+              KeyedSubtree(
+                key: tourFormat,
+                child: _fmtIconBtn(
+                  Icons.format_bold,
+                  'Bold',
+                  style.containsKey(Attribute.bold.key),
+                  () => _toggleInline(Attribute.bold, style),
+                ),
               ),
               // Italic
               _fmtIconBtn(
@@ -995,7 +1017,8 @@ class NotePageEditorState extends State<NotePageEditor> {
                 setState(() => _textColor = Colors.black);
               }),
             ] else ...[
-              // Draw tools
+              // Draw tools, with their tour the first time drawing is opened
+              TourOnFirstVisit(id: 'draw', steps: _drawTour, child: const SizedBox.shrink()),
               SizedBox(
                 key: _penBtnKey,
                 child: IconButton(
@@ -1025,6 +1048,7 @@ class NotePageEditorState extends State<NotePageEditor> {
                 ),
               ),
               GestureDetector(
+                key: _tColor,
                 onTap: _openColorPicker,
                 child: Container(
                   width: 26,
@@ -1047,6 +1071,7 @@ class NotePageEditorState extends State<NotePageEditor> {
                 ),
               ),
               IconButton(
+                key: _tUndo,
                 icon: const Icon(Icons.undo),
                 tooltip: 'Undo stroke',
                 onPressed: _undo,
@@ -1054,6 +1079,7 @@ class NotePageEditorState extends State<NotePageEditor> {
                 padding: EdgeInsets.zero,
               ),
               IconButton(
+                key: _tClear,
                 icon: const Icon(Icons.delete_outline),
                 tooltip: 'Clear drawing',
                 onPressed: _clearDrawing,

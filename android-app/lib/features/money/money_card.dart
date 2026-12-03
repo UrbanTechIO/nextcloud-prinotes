@@ -1,3 +1,4 @@
+import '../tour/tour.dart';
 import 'package:flutter/material.dart';
 
 import 'money_block.dart';
@@ -62,6 +63,18 @@ class _MoneyCardState extends State<MoneyCard> {
     if (yes == true) widget.onDelete();
   }
 
+  // ── Guided tour ─────────────────────────────────────────────────────────────
+  final _tName = GlobalKey(), _tBalance = GlobalKey(), _tSpeak = GlobalKey(), _tType = GlobalKey();
+
+  List<TourStep> _moneyTour() => [
+        TourStep(_tName, 'Money block', 'Tap the name to rename it, or change the currency and the starting amount.'),
+        TourStep(_tSpeak, 'Speak',
+            'Say a line, like "I took 20 dollars for fuel". The phone\'s own AI writes it and you check it before it is saved. English, works offline.'),
+        TourStep(_tType, 'Take or add', 'Type a line yourself. Tap a line in the list to change or delete it.'),
+        TourStep(_tBalance, 'Balance',
+            'Always worked out by the app. Tip: the Money widget on your home screen adds lines without opening PriNotes.'),
+      ];
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -87,6 +100,7 @@ class _MoneyCardState extends State<MoneyCard> {
             const SizedBox(width: 8),
             Expanded(
               child: InkWell(
+                key: _tName,
                 onTap: _settings,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
@@ -136,7 +150,7 @@ class _MoneyCardState extends State<MoneyCard> {
               ),
             ),
           Divider(height: 12, color: scheme.onSurface.withOpacity(0.18)),
-          Row(children: [
+          Row(key: _tBalance, children: [
             const Text('Balance', style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(width: 8),
             Expanded(
@@ -151,13 +165,14 @@ class _MoneyCardState extends State<MoneyCard> {
             ),
           ]),
           const SizedBox(height: 6),
-          FilledButton.tonalIcon(
+          TourOnFirstVisit(id: 'money', steps: _moneyTour, child: const SizedBox.shrink()),
+          KeyedSubtree(key: _tSpeak, child: FilledButton.tonalIcon(
             key: const ValueKey('money-speak'),
             onPressed: _speak,
             icon: const Icon(Icons.mic_rounded, size: 18),
             label: const Text('Speak'),
-          ),
-          Row(children: [
+          )),
+          Row(key: _tType, children: [
             Expanded(
               child: OutlinedButton.icon(
                 key: const ValueKey('money-take'),

@@ -1,3 +1,4 @@
+import 'features/tour/tour.dart';
 import 'features/money/money_actions.dart';
 import 'features/money/money_overlay.dart';
 import 'features/notes/providers/notes_provider.dart' show databaseProvider;
@@ -14,6 +15,7 @@ import 'package:home_widget/home_widget.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:workmanager/workmanager.dart';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'core/constants/app_constants.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
@@ -81,10 +83,14 @@ Future<void> main() async {
   final initialGlass = await loadGlassSettings();
   final initialTodoView = await loadTodoView();
   final initialMissedCard = await loadMissedCard();
+  // Guided tours: someone who used the app before tours existed only gets the ones for new things.
+  final seenTours = await prepareTours(
+      loggedInBefore: (await const FlutterSecureStorage().read(key: AppConstants.serverUrlKey)) != null);
   final container = ProviderContainer(overrides: [
     glassInitialProvider.overrideWithValue(initialGlass),
     todoViewInitialProvider.overrideWithValue(initialTodoView),
     missedCardInitialProvider.overrideWithValue(initialMissedCard),
+    tourSeenInitialProvider.overrideWithValue(seenTours),
   ]);
   runApp(UncontrolledProviderScope(container: container, child: const PriNotesApp()));
 

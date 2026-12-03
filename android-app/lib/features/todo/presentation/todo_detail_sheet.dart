@@ -1,3 +1,4 @@
+import '../../tour/tour.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,6 +38,19 @@ class _TodoDetailState extends ConsumerState<_TodoDetail> {
   }
 
   TodoRepository get _repo => ref.read(todoRepositoryProvider);
+
+  // ── Guided tour ─────────────────────────────────────────────────────────────
+  final _tStep = GlobalKey(), _tDue = GlobalKey(), _tRemind = GlobalKey(), _tRepeat = GlobalKey();
+  final _tList = GlobalKey(), _tNote = GlobalKey();
+
+  List<TourStep> _taskTour() => [
+        TourStep(_tStep, 'Steps', 'Break the task into small steps and tick them off one by one.'),
+        TourStep(_tDue, 'Due date', 'The task shows under Today and Planned, and as missed once the day has passed.'),
+        TourStep(_tRemind, 'Reminder', 'Pick a day and time; the phone reminds you, even offline.'),
+        TourStep(_tRepeat, 'Repeat', 'Daily, weekdays, weekly, monthly or yearly. Finishing it sets up the next one.'),
+        TourStep(_tList, 'Category', 'Move the task to another list.'),
+        TourStep(_tNote, 'Note', 'Any extra details. Delete task is at the bottom.'),
+      ];
 
   Future<void> _pickDue(Todo t) async {
     final initial = t.dueDate != null ? DateTime.tryParse(t.dueDate!) ?? DateTime.now() : DateTime.now();
@@ -91,6 +105,7 @@ class _TodoDetailState extends ConsumerState<_TodoDetail> {
       padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(context).viewInsets.bottom + 16),
       child: SingleChildScrollView(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          TourOnFirstVisit(id: 'task', steps: _taskTour, child: const SizedBox.shrink()),
           Row(children: [
             Expanded(child: Text(listPath(lists, t.listLocalId), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12))),
             IconButton(
@@ -126,6 +141,7 @@ class _TodoDetailState extends ConsumerState<_TodoDetail> {
               ),
             ]),
           TextField(
+            key: _tStep,
             controller: _newStep,
             decoration: const InputDecoration(prefixIcon: Icon(Icons.add), hintText: 'Add step', border: InputBorder.none),
             onSubmitted: (v) async {
@@ -137,6 +153,7 @@ class _TodoDetailState extends ConsumerState<_TodoDetail> {
           ),
           const Divider(),
           ListTile(
+            key: _tDue,
             leading: const Icon(Icons.event_outlined),
             title: Text(t.dueDate ?? 'Add due date'),
             trailing: t.dueDate != null
@@ -145,6 +162,7 @@ class _TodoDetailState extends ConsumerState<_TodoDetail> {
             onTap: () => _pickDue(t),
           ),
           ListTile(
+            key: _tRemind,
             leading: const Icon(Icons.notifications_none_rounded),
             title: Text(t.remindAt != null ? _remindText(t.remindAt!) : 'Remind me'),
             trailing: t.remindAt != null
@@ -153,6 +171,7 @@ class _TodoDetailState extends ConsumerState<_TodoDetail> {
             onTap: () => _pickRemind(t),
           ),
           ListTile(
+            key: _tRepeat,
             leading: const Icon(Icons.repeat_rounded),
             title: DropdownButton<String?>(
               value: t.repeatRule,
@@ -170,6 +189,7 @@ class _TodoDetailState extends ConsumerState<_TodoDetail> {
             ),
           ),
           ListTile(
+            key: _tList,
             leading: const Icon(Icons.folder_outlined),
             title: DropdownButton<int>(
               value: lists.any((l) => l.id == t.listLocalId) ? t.listLocalId : null,
@@ -181,6 +201,7 @@ class _TodoDetailState extends ConsumerState<_TodoDetail> {
           ),
           const Divider(),
           TextField(
+            key: _tNote,
             controller: _note,
             minLines: 3,
             maxLines: 8,

@@ -1,3 +1,4 @@
+import '../../tour/tour.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:drift/drift.dart' show Value;
@@ -165,6 +166,7 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> with Widget
         title: _SaveStatusIndicator(status: _saveStatus),
         actions: [
           IconButton(
+            key: _tSave,
             icon: Icon(
               _saveStatus == 'saved' ? Icons.cloud_done_outlined : Icons.save_outlined,
               color: _saveStatus == 'saved' ? null : Theme.of(context).colorScheme.primary,
@@ -173,15 +175,18 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> with Widget
             onPressed: _saver.flush,
           ),
           IconButton(
+            key: _tAttach,
             icon: const Icon(Icons.add_circle_outline),
             tooltip: 'Attach',
             onPressed: _showAttachSheet,
           ),
           TextButton(
+            key: _tTag,
             onPressed: _addTag,
             child: const Text('+ Tag'),
           ),
           IconButton(
+            key: _tOptions,
             icon: const Icon(Icons.more_vert),
             onPressed: () => _showOptions(context),
           ),
@@ -189,6 +194,7 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> with Widget
       ),
       body: Stack(
         children: [
+          TourOnFirstVisit(id: 'editor', enabled: !_scanning, steps: _editorTour, child: const SizedBox.shrink()),
           Column(
             children: [
               // ── Title ──────────────────────────────────────────────────────
@@ -197,6 +203,7 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> with Widget
                 child: ExcludeFocus(
                   excluding: _scanning,
                   child: TextField(
+                  key: _tTitle,
                   controller: _titleCtrl,
                   textDirection: TextDirection.ltr,
                   style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
@@ -298,6 +305,34 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> with Widget
 
   // ── Attachment sheet ────────────────────────────────────────────────────────
 
+  // ── Guided tour ─────────────────────────────────────────────────────────────
+  final _tTitle = GlobalKey(), _tSave = GlobalKey(), _tAttach = GlobalKey(), _tTag = GlobalKey(), _tOptions = GlobalKey();
+  final _aImage = GlobalKey(), _aCamera = GlobalKey(), _aVoice = GlobalKey(), _aScan = GlobalKey(), _aMoney = GlobalKey();
+
+  List<TourStep> _editorTour() => [
+        TourStep(_tTitle, 'Title', 'Give the note a name. The first lines of the text show on its card.'),
+        TourStep(NotePageEditorState.tourMode, 'Write or draw',
+            'Switch between typing and drawing on the page with your finger or a pen.'),
+        TourStep(NotePageEditorState.tourFormat, 'Formatting',
+            'Undo and redo, bold, italic, underline, text size and colour, lists and checklists.'),
+        TourStep(_tAttach, 'Add to the note', 'Pictures, the camera, voice notes, text from the camera and Money blocks.'),
+        TourStep(_tTag, 'Tags', 'Add tags to find related notes from the side menu.'),
+        TourStep(_tSave, 'Saving',
+            'Notes save by themselves and sync with your Nextcloud. The cloud tick means saved; tap it to save right now.'),
+        TourStep(_tOptions, 'Note options', 'Colour, move to a notebook, lock with a PIN, share, or move to the trash.'),
+      ];
+
+  List<TourStep> _attachTour() => [
+        TourStep(_aImage, 'Picture', 'Add a picture from your gallery. Drag its corners to resize it.'),
+        TourStep(_aCamera, 'Camera', 'Take a photo straight into the note.'),
+        TourStep(_aVoice, 'Voice note',
+            'Record a voice note with live sound waves. In the note, play it, rename it, or hold it to drag it between lines.'),
+        TourStep(_aScan, 'Scan text',
+            'Point the camera at printed text. Live adds each line as it reads it; Snap takes one photo so you can check the text first.'),
+        TourStep(_aMoney, 'Money block',
+            'A small cash book in the note: a starting amount, money taken out or added, and the balance. Type the lines or say them.'),
+      ];
+
   void _showAttachSheet() {
     showModalBottomSheet(
       context: context,
@@ -313,20 +348,21 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> with Widget
               Container(width: 36, height: 4,
                   decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
               const SizedBox(height: 16),
+              TourOnFirstVisit(id: 'attach', steps: _attachTour, child: const SizedBox.shrink()),
               _attachRow([
-                _AttachOption(Icons.photo_library_outlined, 'Image',       () { Navigator.pop(ctx); _pickImage(ImageSource.gallery); }),
-                _AttachOption(Icons.camera_alt_outlined,    'Camera',      () { Navigator.pop(ctx); _pickImage(ImageSource.camera);  }),
-                _AttachOption(Icons.mic_outlined,           'Voice',       () { Navigator.pop(ctx); _addVoice(); }),
+                _AttachOption(key: _aImage, Icons.photo_library_outlined, 'Image',       () { Navigator.pop(ctx); _pickImage(ImageSource.gallery); }),
+                _AttachOption(key: _aCamera, Icons.camera_alt_outlined,    'Camera',      () { Navigator.pop(ctx); _pickImage(ImageSource.camera);  }),
+                _AttachOption(key: _aVoice, Icons.mic_outlined,           'Voice',       () { Navigator.pop(ctx); _addVoice(); }),
               ]),
               const SizedBox(height: 8),
               _attachRow([
                 _AttachOption(Icons.picture_as_pdf_outlined,'PDF',         () { Navigator.pop(ctx); _comingSoon('PDF viewer');        }),
-                _AttachOption(Icons.document_scanner_outlined,'Scan',      () { Navigator.pop(ctx); _startScan(); }),
+                _AttachOption(key: _aScan, Icons.document_scanner_outlined,'Scan',      () { Navigator.pop(ctx); _startScan(); }),
                 _AttachOption(Icons.table_chart_outlined,   'Table',       () { Navigator.pop(ctx); _comingSoon('Table');             }),
               ]),
               const SizedBox(height: 8),
               _attachRow([
-                _AttachOption(Icons.account_balance_wallet_outlined, 'Money', () { Navigator.pop(ctx); _addMoneyBlock(); }),
+                _AttachOption(key: _aMoney, Icons.account_balance_wallet_outlined, 'Money', () { Navigator.pop(ctx); _addMoneyBlock(); }),
               ]),
             ],
           ),
@@ -338,6 +374,7 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> with Widget
   Widget _attachRow(List<_AttachOption> opts) => Row(
     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
     children: opts.map((o) => InkWell(
+      key: o.key,
       onTap: o.onTap,
       borderRadius: BorderRadius.circular(12),
       child: Padding(
@@ -600,7 +637,8 @@ class _AttachOption {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  const _AttachOption(this.icon, this.label, this.onTap);
+  final Key? key; // for the attach tour
+  const _AttachOption(this.icon, this.label, this.onTap, {this.key});
 }
 
 class _TagPicker extends StatelessWidget {

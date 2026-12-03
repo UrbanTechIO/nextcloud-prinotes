@@ -2,6 +2,26 @@
 
 All notable changes to PriNotes are documented here.
 
+## [1.2.10] – 2026-12-03
+
+Android app only. The Nextcloud app stays at 1.2.9.
+
+### Added
+- **Guided tour.** The first time you open a page, the screen dims except for one button at a time, and a bubble explains it (Skip tour, dots, Next). Each tour shows once. It covers:
+  - **Notes:** new note, opening and selecting notes, the missed tasks card, side menu, search, grid or list, sync, and the ⋮ menu.
+  - **Editor:** title, write or draw, formatting, adding to a note, tags, saving and note options.
+  - **Attach:** picture, camera, voice note, scanning text, Money block.
+  - **Drawing:** pen, eraser, colour, undo and clear.
+  - **Money block:** name and currency, Speak, Take or Add, the balance, and a tip about the Money widget.
+  - **To-Do:** new task, finishing and starring, task details, finished tasks, lists and sync, with a tip about the To-Do widget.
+  - **Task details:** steps, due date, reminder, repeat, category and note.
+  - **Settings:** the five tabs.
+- People updating from an earlier version only get the tours for newer parts (attach, drawing, Money block, task details, Settings, missed tasks card).
+- **Settings, About, Replay app tour** shows all the tips again.
+
+### Changed
+- The Settings tabs share the screen width, so all five are always in view (About could sit off the edge before).
+
 ## [1.2.9] – 2026-12-03
 
 Web app and Android app. Needs the Nextcloud app update for Money blocks on the web.

@@ -1,3 +1,4 @@
+import '../../tour/tour.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -75,15 +76,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         length: 5,
         child: Column(children: [
           SizedBox(height: GlassAppBar.bodyTopInset(context, glass)),
-          const TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
+          TourOnFirstVisit(id: 'settings', steps: _settingsTour, child: const SizedBox.shrink()),
+          // The five tabs share the width, so all of them are always in view.
+          TabBar(
+            labelPadding: EdgeInsets.zero,
             tabs: [
-              Tab(text: 'Account'),
-              Tab(text: 'Security'),
-              Tab(text: 'Tasks'),
-              Tab(text: 'Look'),
-              Tab(text: 'About'),
+              Tab(key: _sAccount, text: 'Account'),
+              Tab(key: _sSecurity, text: 'Security'),
+              Tab(key: _sTasks, text: 'Tasks'),
+              Tab(key: _sLook, text: 'Look'),
+              Tab(key: _sAbout, text: 'About'),
             ],
           ),
           Expanded(
@@ -259,6 +261,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   title: Text('PriNotes'),
                   subtitle: Text('Open source note-taking for Nextcloud'),
                 ),
+                ListTile(
+                  leading: const Icon(Icons.tour_outlined),
+                  title: const Text('Replay app tour'),
+                  subtitle: const Text('Show the tips on each page again'),
+                  onTap: () async {
+                    await ref.read(tourSeenProvider.notifier).replayAll();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('The tips will show again on each page')));
+                  },
+                ),
 
               ]),
             ]),
@@ -267,6 +280,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ),
     );
   }
+
+  // ── Guided tour ─────────────────────────────────────────────────────────────
+  final _sAccount = GlobalKey(), _sSecurity = GlobalKey(), _sTasks = GlobalKey(), _sLook = GlobalKey(), _sAbout = GlobalKey();
+
+  List<TourStep> _settingsTour() => [
+        TourStep(_sAccount, 'Account', 'Your Nextcloud server and user, a new app password, and signing out.'),
+        TourStep(_sSecurity, 'Security', 'Lock PriNotes with a PIN or your fingerprint. Single notes can have their own lock.'),
+        TourStep(_sTasks, 'Tasks', 'Reminder settings, and the missed tasks card.'),
+        TourStep(_sLook, 'Look', 'Classic, Frosted or Liquid Glass, how see-through the cards are, and the background.'),
+        TourStep(_sAbout, 'About', 'Check for updates, and Replay app tour to see these tips again.'),
+      ];
 
   Widget _tab(List<Widget> children) => ListView(padding: const EdgeInsets.only(bottom: 40), children: children);
 

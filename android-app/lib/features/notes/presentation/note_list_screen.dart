@@ -1,3 +1,4 @@
+import '../../tour/tour.dart';
 import '../../todo/presentation/missed_card.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -118,6 +119,7 @@ class _NoteListScreenState extends ConsumerState<NoteListScreen>
                 child: Text('${_selectedIds.length} selected'),
               )
             : HeaderSearch(
+                key: _tSearch,
                 title: Padding(
                   padding: const EdgeInsets.only(left: 4),
                   child: Text(_getTitle(filter, notebooks, tags)),
@@ -125,6 +127,7 @@ class _NoteListScreenState extends ConsumerState<NoteListScreen>
                 actions: [
 
                 IconButton(
+                  key: _tView,
                   icon: Icon(_gridView ? Icons.view_list_rounded : Icons.grid_view_rounded),
                   onPressed: () {
                     final next = !_gridView;
@@ -139,11 +142,13 @@ class _NoteListScreenState extends ConsumerState<NoteListScreen>
                           child: CircularProgressIndicator(strokeWidth: 2)),
                       )
                     : IconButton(
+                        key: _tSync,
                         icon: const Icon(Icons.sync_rounded),
                         onPressed: _sync,
                         tooltip: 'Sync now',
                       ),
                 GlassMenuButton<String>(
+                  key: _tMore,
                   onSelected: _onMenuAction,
                   items: const [
                     GlassMenuItem('settings', 'Settings', icon: Icons.settings_outlined),
@@ -165,6 +170,7 @@ class _NoteListScreenState extends ConsumerState<NoteListScreen>
               )
             : Builder(
                 builder: (ctx) => IconButton(
+                  key: _tMenu,
                   icon: const Icon(Icons.menu),
                   onPressed: () => Scaffold.of(ctx).openDrawer(),
                 ),
@@ -176,6 +182,8 @@ class _NoteListScreenState extends ConsumerState<NoteListScreen>
         onTap: () => _searchFocus.unfocus(),
         child: Stack(
         children: [
+          if (!_selecting) FabTourMarker(_tNew),
+          TourOnFirstVisit(id: 'notes', enabled: !_selecting && !isTrashView && notesAsync.hasValue, steps: _notesTour, child: const SizedBox.shrink()),
           notesAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => Center(child: Text('Error: $e')),
@@ -193,8 +201,8 @@ class _NoteListScreenState extends ConsumerState<NoteListScreen>
                   slivers: [
                     SliverToBoxAdapter(child: SizedBox(height: 12 + topInset)),
                     // Tasks whose due date has passed
-                    const SliverToBoxAdapter(
-                      child: Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: MissedTasksCard()),
+                    SliverToBoxAdapter(
+                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: MissedTasksCard(tourKey: _tMissed)),
                     ),
                     if (pinned.isNotEmpty) ...[
                       const SliverToBoxAdapter(
@@ -205,7 +213,7 @@ class _NoteListScreenState extends ConsumerState<NoteListScreen>
                               color: Colors.grey, letterSpacing: 0.8)),
                         ),
                       ),
-                      _buildNoteGrid(pinned),
+                      _buildNoteGrid(pinned, firstKey: _tNote),
                     ],
                     if (pinned.isNotEmpty && others.isNotEmpty)
                       const SliverToBoxAdapter(
@@ -216,7 +224,7 @@ class _NoteListScreenState extends ConsumerState<NoteListScreen>
                               color: Colors.grey, letterSpacing: 0.8)),
                         ),
                       ),
-                    _buildNoteGrid(others),
+                    _buildNoteGrid(others, firstKey: pinned.isEmpty ? _tNote : null),
                     // Extra bottom padding so FAB / action bar doesn't cover notes
                     SliverToBoxAdapter(child: SizedBox(height: _selecting ? 96 : 80)),
                   ],
@@ -368,7 +376,28 @@ class _NoteListScreenState extends ConsumerState<NoteListScreen>
     );
   }
 
-  Widget _buildNoteGrid(List<Note> notes) {
+  // ── Guided tour ─────────────────────────────────────────────────────────────
+  final _tNew = GlobalKey(), _tNote = GlobalKey(), _tMissed = GlobalKey(), _tMenu = GlobalKey();
+  final _tSearch = GlobalKey(), _tView = GlobalKey(), _tSync = GlobalKey(), _tMore = GlobalKey();
+
+  List<TourStep> _notesTour() => [
+        TourStep(_tNew, 'New note',
+            'Tap + to start a note. You can write, draw, and add pictures, voice notes, scanned text and Money blocks.'),
+        TourStep(_tNote, 'Your notes',
+            'Tap a note to open it. Hold it to select several, then pin, colour, move, lock or delete them together.'),
+        TourStep(_tMissed, 'Missed tasks',
+            'Tasks past their due date show here. Swipe for the next one, tap the circle to finish it, or tap the card to open it.',
+            covers: 'missed'),
+        TourStep(_tMenu, 'Side menu',
+            'Notebooks and tags to sort your notes, your To-Do lists, and the Trash with how many notes are in it.'),
+        TourStep(_tSearch, 'Search', 'Tap the magnifier to find any word in your notes.'),
+        TourStep(_tView, 'Grid or list', 'Show your notes as cards or as a simple list.'),
+        TourStep(_tSync, 'Sync',
+            'Notes sync with your Nextcloud on their own, also offline changes once you are back online. Tap to sync right now.'),
+        TourStep(_tMore, 'More', 'Settings, and Lock app to lock PriNotes straight away.'),
+      ];
+
+  Widget _buildNoteGrid(List<Note> notes, {GlobalKey? firstKey}) {
     if (_gridView) {
       return SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -377,6 +406,7 @@ class _NoteListScreenState extends ConsumerState<NoteListScreen>
             (_, i) {
               final note = notes[i];
               return NoteCard(
+                key: i == 0 ? firstKey : null,
                 note: note,
                 isSelected: _selectedIds.contains(note.id),
                 onTap: _selecting
@@ -400,6 +430,7 @@ class _NoteListScreenState extends ConsumerState<NoteListScreen>
               return Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: NoteCard(
+                  key: i == 0 ? firstKey : null,
                   note: note,
                   isListView: true,
                   isSelected: _selectedIds.contains(note.id),

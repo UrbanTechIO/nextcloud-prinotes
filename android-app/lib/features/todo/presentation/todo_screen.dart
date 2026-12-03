@@ -1,3 +1,4 @@
+import '../../tour/tour.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -103,9 +104,13 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
             )
           : GlassAppBar(
         settings: glass,
+        leading: Builder(
+          builder: (ctx) => IconButton(key: _tMenu, icon: const Icon(Icons.menu), onPressed: Scaffold.of(ctx).openDrawer),
+        ),
         title: Text(_title(view, lists)),
         actions: [
           IconButton(
+            key: _tSync,
             icon: const Icon(Icons.sync_rounded),
             tooltip: 'Sync',
             onPressed: () => TodoEffects.syncSoon(ref.read(databaseProvider)),
@@ -125,10 +130,13 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
           ? null
           : GlassFab(onPressed: () => showTodoQuickAdd(context, lists: lists, view: view)),
       // One shared blur for all the glass cards in the list.
-      body: BackdropGroup(child: ListView(
+      body: BackdropGroup(child: Stack(children: [
+        if (!_selecting) FabTourMarker(_tNew),
+        ListView(
         padding: EdgeInsets.fromLTRB(12, 8 + topInset, 12, 96),
         children: [
-          const MissedTasksCard(),
+          TourOnFirstVisit(id: 'todo', enabled: !_selecting, steps: _todoTour, child: const SizedBox.shrink()),
+          MissedTasksCard(tourKey: _tMissed),
           if (open.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 48),
@@ -144,10 +152,11 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
                 ),
               ),
             ),
-          for (final t in open) _card(t, lists, showPath, repo),
+          for (final t in open) _card(t, lists, showPath, repo, first: t == open.first),
           if (finished.isNotEmpty) ...[
             const SizedBox(height: 12),
             InkWell(
+              key: _tFinished,
               onTap: () => setState(() => _showFinished = !_showFinished),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
@@ -162,13 +171,34 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
               for (final t in finished) _card(t, lists, showPath, repo),
           ],
         ],
-      )),
+      ),
+      ])),
       ),
     );
   }
 
-  Widget _card(Todo t, List<TodoList> lists, bool showPath, TodoRepository repo) => _TodoCard(
+  // ── Guided tour ─────────────────────────────────────────────────────────────
+  final _tNew = GlobalKey(), _tMissed = GlobalKey(), _tCheck = GlobalKey(), _tStar = GlobalKey(), _tCard = GlobalKey();
+  final _tMenu = GlobalKey(), _tSync = GlobalKey(), _tFinished = GlobalKey();
+
+  List<TourStep> _todoTour() => [
+        TourStep(_tNew, 'New task', 'Tap + to add a task to the list you are looking at.'),
+        TourStep(_tMissed, 'Missed tasks',
+            'Tasks past their due date show here. Swipe for the next one, tap the circle to finish it, or tap the card to open it.',
+            covers: 'missed'),
+        TourStep(_tCheck, 'Finish a task', 'Tap the circle, or anywhere on the left strip of the task.'),
+        TourStep(_tStar, 'Important', 'Star a task to find it under Important.'),
+        TourStep(_tCard, 'Task details',
+            'Tap a task for steps, due date, reminder, repeat, category and a note. Hold it to select several.'),
+        TourStep(_tFinished, 'Finished', 'Tap to show or hide the tasks you have finished.'),
+        TourStep(_tMenu, 'Lists',
+            'Today, Important, Planned and All tasks, plus your own categories. Tip: there is also a To-Do widget for the home screen.'),
+        TourStep(_tSync, 'Sync', 'Tasks sync with your Nextcloud Tasks on their own. Tap to sync right now.'),
+      ];
+
+  Widget _card(Todo t, List<TodoList> lists, bool showPath, TodoRepository repo, {bool first = false}) => _TodoCard(
         key: ValueKey('card-${t.id}'),
+        tourKeys: first ? (_tCard, _tCheck, _tStar) : null,
         todo: t,
         path: showPath ? listPath(lists, t.listLocalId) : '',
         repo: repo,
@@ -218,7 +248,11 @@ class _TodoCard extends ConsumerWidget {
   final bool selecting;
   final bool selected;
   final VoidCallback onToggleSelect;
+
+  /// The first task carries the tour's keys: (card, check strip, star).
+  final (GlobalKey, GlobalKey, GlobalKey)? tourKeys;
   const _TodoCard({
+    this.tourKeys,
     super.key,
     required this.todo,
     required this.path,
@@ -264,7 +298,7 @@ class _TodoCard extends ConsumerWidget {
           action: SnackBarAction(label: 'Undo', onPressed: () => repo.restoreTodo(snap)),
         ));
       },
-      child: _wrap(glass, scheme, Stack(children: [
+      child: _wrap(glass, scheme, Stack(key: tourKeys?.$1, children: [
         Card(
         margin: glass.glass ? EdgeInsets.zero : const EdgeInsets.symmetric(vertical: 4),
         color: glass.glass ? Colors.transparent : (selected ? scheme.primary.withValues(alpha: 0.18) : null),
@@ -290,6 +324,7 @@ class _TodoCard extends ConsumerWidget {
             title: Text(todo.title, style: TextStyle(decoration: todo.isDone ? TextDecoration.lineThrough : null)),
             subtitle: meta.isEmpty ? null : Wrap(spacing: 10, runSpacing: 2, children: meta),
             trailing: IconButton(
+              key: tourKeys?.$3,
               icon: Icon(todo.isImportant ? Icons.star_rounded : Icons.star_border_rounded, color: todo.isImportant ? Colors.amber : null),
               onPressed: () => repo.updateTodo(todo.id, TodosCompanion(isImportant: Value(!todo.isImportant))),
             ),
@@ -303,7 +338,7 @@ class _TodoCard extends ConsumerWidget {
           bottom: 0,
           width: 56,
           child: GestureDetector(
-            key: ValueKey('check-area-${todo.id}'),
+            key: tourKeys?.$2 ?? ValueKey('check-area-${todo.id}'),
             behavior: HitTestBehavior.opaque,
             onTap: selecting ? onToggleSelect : () => repo.toggleDone(todo.id),
             onLongPress: onToggleSelect,
