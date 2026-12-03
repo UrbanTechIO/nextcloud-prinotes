@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="180dp" android:minHeight="40dp"
+    android:targetCellWidth="3" android:targetCellHeight="1"
+    android:minResizeWidth="150dp" android:minResizeHeight="40dp"
+    android:resizeMode="horizontal"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/money_widget"
+    android:previewLayout="@layout/money_widget"
+    android:configure="com.prinotes.app.money.MoneyWidgetConfigActivity"
+    android:widgetFeatures="reconfigurable"
+    android:widgetCategory="home_screen" />

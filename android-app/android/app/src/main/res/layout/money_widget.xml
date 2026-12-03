@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One row: name and balance, then mic and plus. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:background="@drawable/todo_widget_bg" android:paddingStart="14dp" android:paddingEnd="8dp">
+    <LinearLayout android:id="@+id/money_text" android:layout_width="0dp" android:layout_height="match_parent"
+        android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical">
+        <TextView android:id="@+id/money_name" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="#94A3B8" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/money_balance" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="#F8FAFC" android:textSize="17sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+    </LinearLayout>
+    <ImageView android:id="@+id/money_mic" android:layout_width="36dp" android:layout_height="36dp"
+        android:layout_marginStart="6dp" android:background="@drawable/todo_plus_bg" android:padding="8dp"
+        android:src="@drawable/money_mic" android:contentDescription="Speak" />
+    <TextView android:id="@+id/money_add" android:layout_width="36dp" android:layout_height="36dp"
+        android:layout_marginStart="6dp" android:background="@drawable/todo_plus_bg" android:gravity="center"
+        android:text="+" android:textColor="#FFFFFF" android:textSize="22sp" android:contentDescription="Add a line" />
+</LinearLayout>

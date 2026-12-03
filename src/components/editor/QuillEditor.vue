@@ -50,6 +50,9 @@
         <button class="ql-prinotes-voice" :class="{ 'pn-active': recState !== 'idle' }" type="button" title="Record a voice note" aria-label="Record a voice note" @click="startRecording">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2z" /></svg>
         </button>
+        <button class="ql-prinotes-money" type="button" title="Add a money block" aria-label="Add a money block" @click="openNewMoney">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M21 7H5a1 1 0 0 1 0-2h14V3H5a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1zm-3 8.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z" /></svg>
+        </button>
         <button class="ql-prinotes-draw" :class="{ 'pn-active': drawMode }" title="Draw on the page" aria-label="Draw on the page" @click="toggleDraw">✎</button>
         <button class="ql-prinotes-divider" title="Insert divider" @click="onInsertDivider">—</button>
       </span>
@@ -87,6 +90,34 @@
         <span class="voice-error">{{ recError }}</span>
         <button type="button" @click="recError = ''">Close</button>
       </template>
+    </div>
+
+    <!-- Money block windows: one line of a block, or the block's name and starting amount -->
+    <div v-if="moneyForm" class="money-modal" @click.self="moneyForm = null" @keydown.esc="moneyForm = null">
+      <form class="money-window" @submit.prevent="saveMoneyForm">
+        <template v-if="moneyForm.kind === 'line'">
+          <h3>{{ moneyForm.entryId ? 'Edit line' : (moneyForm.out ? 'Take money' : 'Add money') }}</h3>
+          <div class="money-way">
+            <button type="button" :class="{ on: moneyForm.out }" @click="moneyForm.out = true">Out</button>
+            <button type="button" :class="{ on: !moneyForm.out }" @click="moneyForm.out = false">In</button>
+          </div>
+          <label>Amount<input ref="moneyFirst" v-model="moneyForm.amount" inputmode="decimal" name="amount" autocomplete="off"></label>
+          <label>What for<input v-model="moneyForm.desc" maxlength="120" name="desc" autocomplete="off"></label>
+          <label>Date<input v-model="moneyForm.date" type="date" name="date"></label>
+        </template>
+        <template v-else>
+          <h3>{{ moneyForm.blockId ? 'Money block' : 'New money block' }}</h3>
+          <label>Name<input ref="moneyFirst" v-model="moneyForm.name" maxlength="40" name="name" autocomplete="off"></label>
+          <label>Currency<input v-model="moneyForm.currency" maxlength="8" name="currency" autocomplete="off"></label>
+          <label>Starting amount<input v-model="moneyForm.start" inputmode="decimal" name="start" autocomplete="off"></label>
+        </template>
+        <p v-if="moneyForm.error" class="money-error">{{ moneyForm.error }}</p>
+        <div class="money-actions">
+          <button v-if="moneyForm.kind === 'line' && moneyForm.entryId" type="button" class="danger" @click="deleteMoneyLine">Delete</button>
+          <button type="button" @click="moneyForm = null">Cancel</button>
+          <button type="submit" class="primary">Save</button>
+        </div>
+      </form>
     </div>
 
     <!-- Quill target -->
@@ -152,6 +183,7 @@ import { drawStrokes, referenceWidth, strokesBottom, parseRgb, rgbToHex, toRefer
 import { buildNoteJson } from '../../composables/noteContent'
 import { FONT_SIZES, toPxSize, fromPxSize } from '../../composables/fontSize'
 import axios from '@nextcloud/axios'
+import { parseAmount, formatCents, balanceCents, cleanBlock, withEntry, withoutEntry, newEntryId, dateText, shortDate } from '../../composables/money'
 import { generateUrl } from '@nextcloud/router'
 import { formatLength, newVoiceMeta, pickRecordingType, voiceFilename, uuid, resampleWave, barsToShow, pushLevel, dropIndexFor } from '../../composables/voices'
 
@@ -165,6 +197,7 @@ let quill = null
 let internalUpdate = false     // set while WE mutate the doc, so text-change doesn't re-emit
 let imagesMap = {}             // key -> { data, width, height, rotation }
 let voicesMap = {}             // id -> { label, duration (ms), mime }; the audio is fetched from the server by id
+let moneyMap = {}              // id -> money block (see composables/money.js)
 let imgCounter = 0
 let strokesData = []           // Android freehand strokes: shown and preserved, never edited here
 let strokesWidth = 0           // page width those strokes were drawn on (0 = unknown)
@@ -242,6 +275,20 @@ if (!Quill.__prinotesRegistered) {
   PriNotesVoiceBlot.tagName = 'div'
   Quill.register(PriNotesVoiceBlot, true)
 
+  // MoneyBlot — a money block. The delta stores `{money: '<id>'}`; refreshMoneyDom() paints the card.
+  class PriNotesMoneyBlot extends BlockEmbed {
+    static create(id) {
+      const node = super.create()
+      node.setAttribute('data-key', id)
+      node.classList.add('prinotes-money-embed')
+      return node
+    }
+    static value(node) { return node.getAttribute('data-key') }
+  }
+  PriNotesMoneyBlot.blotName = 'money'
+  PriNotesMoneyBlot.tagName = 'div'
+  Quill.register(PriNotesMoneyBlot, true)
+
   // Divider embed
   class PriNotesDividerBlot extends BlockEmbed {
     static create() {
@@ -258,7 +305,7 @@ if (!Quill.__prinotesRegistered) {
 
 // ── Content parsing (input) ───────────────────────────────────────────────
 function parseIncoming(raw) {
-  const out = { delta: [], images: {}, voices: {}, strokes: [], strokesWidth: 0 }
+  const out = { delta: [], images: {}, voices: {}, money: {}, strokes: [], strokesWidth: 0 }
   if (!raw) return out
   try {
     const parsed = JSON.parse(raw)
@@ -266,6 +313,7 @@ function parseIncoming(raw) {
       out.delta   = Array.isArray(parsed.delta) ? parsed.delta : []
       out.images  = parsed.images  ?? {}
       out.voices  = parsed.voices  ?? {}
+      out.money   = parsed.money   ?? {}
       out.strokes = parsed.strokes ?? []
       out.strokesWidth = Number(parsed.strokesWidth) || 0
       return out
@@ -342,6 +390,7 @@ function serialize() {
     delta: quill.getContents().ops,
     images: imagesMap,
     voices: voicesMap,
+    money: moneyMap,
     strokes: strokesData,
     strokesWidth,
   })
@@ -883,6 +932,171 @@ async function onRecorderStopped() {
   recState.value = 'idle'
 }
 
+// ── Money blocks ──────────────────────────────────────────────────────────
+const moneyForm = ref(null)        // the open window, or null
+const moneyFirst = ref(null)
+const moneyShowAll = new Set()     // blocks showing every line
+const SHORT_LIST = 5
+
+function moneyButton(className, text, onClick, label) {
+  const b = el('button', className, text)
+  b.type = 'button'
+  if (label) b.setAttribute('aria-label', label)
+  b.addEventListener('click', onClick)
+  return b
+}
+
+/** The card of one block: name, start, the latest lines, balance, Take and Add. */
+function buildMoneyCard(id) {
+  const block = cleanBlock(moneyMap[id])
+  const card = el('div', 'pn-money')
+
+  const head = el('div', 'pn-money-head')
+  head.append(
+    moneyButton('pn-money-name', block.name, () => openMoneySettings(id)),
+    moneyButton('pn-money-remove', '✕', () => removeMoneyBlock(id), 'Remove block'),
+  )
+  const start = el('div', 'pn-money-start')
+  start.append(el('span', '', 'Start'), el('span', '', formatCents(block.start)))
+  card.append(head, start)
+
+  const all = moneyShowAll.has(id)
+  if (block.entries.length > SHORT_LIST) {
+    card.append(moneyButton('pn-money-more', all ? 'Show fewer' : `Show all ${block.entries.length} lines`, () => {
+      if (all) moneyShowAll.delete(id)
+      else moneyShowAll.add(id)
+      refreshMoneyDom()
+    }))
+  }
+  for (const e of all ? block.entries : block.entries.slice(-SHORT_LIST)) {
+    const row = moneyButton('pn-money-line', undefined, () => openMoneyLine(id, e.out, e.id))
+    row.append(
+      el('span', 'pn-money-date', shortDate(e.date)),
+      el('span', 'pn-money-desc', e.desc || (e.out ? 'Taken' : 'Added')),
+      el('span', e.out ? 'pn-money-amount out' : 'pn-money-amount in', `${e.out ? '−' : '+'}${formatCents(e.cents)}`),
+    )
+    card.append(row)
+  }
+
+  const balance = balanceCents(block)
+  const total = el('div', 'pn-money-total')
+  total.append(el('span', '', 'Balance'), el('span', balance < 0 ? 'negative' : '', `${formatCents(balance)}${block.currency ? ' ' + block.currency : ''}`))
+  const actions = el('div', 'pn-money-buttons')
+  actions.append(
+    moneyButton('pn-money-take', '− Take', () => openMoneyLine(id, true)),
+    moneyButton('pn-money-add', '+ Add', () => openMoneyLine(id, false)),
+  )
+  card.append(total, actions)
+  return card
+}
+
+function refreshMoneyDom() {
+  if (!quill) return
+  quill.root.querySelectorAll('div.prinotes-money-embed').forEach((node) => {
+    const id = node.getAttribute('data-key')
+    const state = JSON.stringify([moneyMap[id] ?? null, moneyShowAll.has(id)])
+    // Rebuild only when the block changed, so typing elsewhere does not repaint every card.
+    if (node.dataset.state === state && node.firstElementChild) return
+    node.dataset.state = state
+    node.innerHTML = ''
+    node.appendChild(buildMoneyCard(id))
+  })
+}
+
+function focusMoneyForm() { nextTick(() => moneyFirst.value?.focus()) }
+
+function openNewMoney() {
+  const at = quill?.getSelection()?.index ?? Math.max(0, (quill?.getLength() ?? 1) - 1)
+  moneyForm.value = { kind: 'block', blockId: null, at, name: 'Cash', currency: 'USD', start: '', error: '' }
+  focusMoneyForm()
+}
+
+function openMoneySettings(id) {
+  const b = cleanBlock(moneyMap[id])
+  moneyForm.value = { kind: 'block', blockId: id, name: b.name, currency: b.currency, start: formatCents(b.start).replace(/,/g, ''), error: '' }
+  focusMoneyForm()
+}
+
+function openMoneyLine(blockId, out, entryId = null) {
+  const e = entryId ? cleanBlock(moneyMap[blockId]).entries.find((x) => x.id === entryId) : null
+  moneyForm.value = {
+    kind: 'line',
+    blockId,
+    entryId,
+    out,
+    amount: e ? formatCents(e.cents).replace(/,/g, '') : '',
+    desc: e ? e.desc : '',
+    date: e && e.date ? e.date : dateText(new Date()),
+    error: '',
+  }
+  focusMoneyForm()
+}
+
+function moneyChanged() {
+  moneyForm.value = null
+  refreshMoneyDom()
+  emit('update:modelValue', serialize())
+}
+
+function saveMoneyForm() {
+  const f = moneyForm.value
+  if (!f) return
+  if (f.kind === 'line') {
+    const cents = parseAmount(f.amount)
+    if (cents === null || cents <= 0) {
+      f.error = 'Enter an amount above 0'
+      return
+    }
+    const entry = { id: f.entryId || newEntryId(), date: f.date || dateText(new Date()), desc: f.desc.trim(), cents, out: f.out }
+    moneyMap[f.blockId] = withEntry(cleanBlock(moneyMap[f.blockId]), entry)
+    moneyChanged()
+    return
+  }
+  const text = String(f.start).trim()
+  const negative = text.startsWith('-')
+  const cents = text === '' ? 0 : parseAmount(negative ? text.slice(1) : text)
+  if (cents === null) {
+    f.error = 'Enter a number, for example 1000'
+    return
+  }
+  const settings = { name: f.name.trim() || 'Money', currency: f.currency.trim(), start: negative ? -cents : cents }
+  if (f.blockId) {
+    moneyMap[f.blockId] = { ...cleanBlock(moneyMap[f.blockId]), ...settings }
+    moneyChanged()
+    return
+  }
+  const id = newEntryId()
+  moneyMap[id] = { ...settings, entries: [] }
+  const at = f.at
+  moneyForm.value = null
+  quill.insertEmbed(at, 'money', id, Quill.sources.USER)
+  quill.setSelection(at + 1, 0, Quill.sources.SILENT)
+}
+
+function deleteMoneyLine() {
+  const f = moneyForm.value
+  moneyMap[f.blockId] = withoutEntry(cleanBlock(moneyMap[f.blockId]), f.entryId)
+  moneyChanged()
+}
+
+/** Takes a block out of the text. Its details stay in memory, so Undo can bring it back. */
+function removeMoneyBlock(id) {
+  const name = cleanBlock(moneyMap[id]).name
+  if (!window.confirm(`Remove "${name}" and all its lines from this note?`)) return
+  let offset = 0
+  for (const op of quill.getContents().ops) {
+    if (op.insert && typeof op.insert === 'object') {
+      if (op.insert.money === id) {
+        quill.deleteText(offset, 1, Quill.sources.USER)
+        return
+      }
+      offset += 1
+    } else {
+      offset += String(op.insert).length
+    }
+  }
+}
+
 // ── Insert helpers ────────────────────────────────────────────────────────
 function onInsertImage() { fileInput.value?.click() }
 
@@ -1012,7 +1226,10 @@ function redo() { quill?.history.redo(); syncHistory() }
 
 // ── Load content into Quill ───────────────────────────────────────────────
 function loadIntoQuill(raw) {
-  const { delta, images, voices, strokes, strokesWidth: savedWidth } = parseIncoming(raw)
+  const { delta, images, voices, money, strokes, strokesWidth: savedWidth } = parseIncoming(raw)
+  moneyMap = { ...(money ?? {}) }
+  moneyShowAll.clear()
+  moneyForm.value = null
   imagesMap = { ...images }
   voicesMap = { ...(voices ?? {}) }
   strokesData = Array.isArray(strokes) ? strokes : []
@@ -1028,6 +1245,7 @@ function loadIntoQuill(raw) {
   nextTick(() => {
     refreshImageDom()
     refreshVoiceDom()
+    refreshMoneyDom()
     refreshStrokes()
     internalUpdate = false
   })
@@ -1066,6 +1284,7 @@ onMounted(() => {
     if (internalUpdate) return
     refreshImageDom()
     refreshVoiceDom()
+    refreshMoneyDom()
     emit('update:modelValue', serialize())
   })
 })
@@ -1346,6 +1565,46 @@ watch(() => props.modelValue, (val) => {
   input[type='range'] { width: 110px; }
   .draw-size { min-width: 1.6em; text-align: right; font-size: 0.85rem; }
 }
+
+.money-modal {
+  position: fixed; inset: 0; z-index: 10000; background: rgba(0, 0, 0, 0.55);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.money-window {
+  background: var(--color-main-background); color: var(--color-main-text);
+  border: 1px solid var(--color-border); border-radius: 14px; padding: 16px; width: 100%; max-width: 340px;
+  display: flex; flex-direction: column; gap: 10px;
+  h3 { margin: 0; font-size: 1.1rem; }
+  label { display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; }
+  input { width: 100%; }
+  .money-way { display: flex; gap: 4px; button { flex: 1; } button.on { background: var(--color-primary-element); color: var(--color-primary-element-text); } }
+  .money-error { color: var(--color-error); margin: 0; font-size: 0.85rem; }
+  .money-actions { display: flex; justify-content: flex-end; gap: 6px; }
+  .money-actions .danger { color: var(--color-error); margin-right: auto; }
+  .money-actions .primary { background: var(--color-primary-element); color: var(--color-primary-element-text); }
+}
+:deep(.prinotes-money-embed) { margin: 6px 0; }
+:deep(.pn-money) {
+  border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-background-hover);
+  padding: 6px 12px 10px; max-width: 520px; font-size: 14px; cursor: default; user-select: none;
+}
+:deep(.pn-money button) { background: none; border: 0; color: var(--color-main-text); cursor: pointer; font: inherit; margin: 0; min-height: 0; }
+:deep(.pn-money-head) { display: flex; align-items: center; gap: 8px; }
+:deep(.pn-money-name) { flex: 1; text-align: left; font-weight: 600 !important; font-size: 16px !important; padding: 6px 0 !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:deep(.pn-money-remove) { opacity: 0.6; padding: 4px 6px !important; }
+:deep(.pn-money-start), :deep(.pn-money-total) { display: flex; justify-content: space-between; gap: 8px; }
+:deep(.pn-money-start) { color: var(--color-text-maxcontrast); font-size: 13px; }
+:deep(.pn-money-more) { color: var(--color-primary-element) !important; padding: 4px 0 !important; font-size: 13px !important; }
+:deep(.pn-money-line) { display: flex; width: 100%; gap: 8px; text-align: left; padding: 5px 0 !important; border-radius: 6px !important; }
+:deep(.pn-money-date) { width: 52px; flex-shrink: 0; color: var(--color-text-maxcontrast); font-size: 12px; }
+:deep(.pn-money-desc) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+:deep(.pn-money-amount) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+:deep(.pn-money-amount.out) { color: var(--color-error); }
+:deep(.pn-money-amount.in) { color: var(--color-success); }
+:deep(.pn-money-total) { border-top: 1px solid var(--color-border); margin-top: 6px; padding-top: 6px; font-weight: 700; font-size: 17px; }
+:deep(.pn-money-total .negative) { color: var(--color-error); }
+:deep(.pn-money-buttons) { display: flex; gap: 8px; margin-top: 8px; }
+:deep(.pn-money-buttons button) { flex: 1; border: 1px solid var(--color-border-dark) !important; border-radius: 18px !important; padding: 6px !important; }
 
 .voice-bar {
   display: flex;

@@ -13,6 +13,8 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        AiChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        SpeechChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         // Height (dp) of the status bar while it is really visible; 0 when the phone hides it for the app.
         // The app uses it to place the header: below the bar when shown, at the top when hidden.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "prinotes/system").setMethodCallHandler { call, result ->

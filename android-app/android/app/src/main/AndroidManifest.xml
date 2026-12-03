@@ -24,6 +24,13 @@
     <!-- Biometric hardware is optional -->
     <uses-feature android:name="android.hardware.fingerprint" android:required="false" />
 
+    <!-- the phone's speech recogniser, for the Money block -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
     <application
         android:label="PriNotes"
         android:name="${applicationName}"
@@ -71,6 +78,25 @@
             android:theme="@style/TodoDialog" android:excludeFromRecents="true" android:noHistory="true" />
         <activity android:name=".todo.TodoWidgetActionActivity" android:exported="false"
             android:theme="@style/TodoTranslucent" android:excludeFromRecents="true" android:noHistory="true" />
+
+        <!-- Money home-screen widget (one row) -->
+        <receiver android:name=".money.MoneyWidget" android:exported="true" android:label="Money">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/money_widget_info" />
+        </receiver>
+        <activity android:name=".money.MoneyWidgetConfigActivity" android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
+
+        <!-- The Money widget's see-through window over the home screen -->
+        <activity android:name=".money.MoneyOverlayActivity" android:exported="false"
+            android:theme="@style/MoneyOverlay" android:taskAffinity=".moneywindow"
+            android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true">
+            <meta-data android:name="io.flutter.embedding.android.NormalTheme" android:resource="@style/MoneyOverlay" />
+        </activity>
 
         <!-- home_widget: runs the Dart callback that applies queued widget actions -->
         <receiver android:name="es.antonborri.home_widget.HomeWidgetBackgroundReceiver" android:exported="true">

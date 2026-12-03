@@ -2,6 +2,28 @@
 
 All notable changes to PriNotes are documented here.
 
+## [1.2.9] – 2026-12-03
+
+Web app and Android app. Needs the Nextcloud app update for Money blocks on the web.
+
+### Added
+- **Money block.** Attach, then Money, adds a small cash book to a note: a name, a currency and a starting amount. Take money out or add money in, each line with a description and a date. The block shows the balance, the last five lines and *Show all*. Lines can be edited or deleted. Note cards show the block's name and balance. Works on Android and on the web; the app does all the sums.
+- **Speak to a Money block (Android).** The mic on the block lets you say a line, for example "I took 245 dollars for fuel". The phone's own AI (Gemini Nano, on phones that have it) turns it into a line; you always check it before it is saved, and the amount is compared with the words you said. English only, works offline once the model is on the phone. The first use downloads the model, with a progress bar.
+- **Money widget (Android).** A slim one-row home-screen widget for one Money block: name and balance (can be hidden), a mic and a +. The mic and + open a small window over the home screen, so you can add a line without opening PriNotes or typing the PIN. Tapping the name opens the note (with the PIN). Blocks in locked, hidden or trashed notes are never offered.
+- **Missed tasks card (Android).** Tasks whose due date has passed show as one glowing card at the top of the Notes and To-Do pages. Swipe it for the next one; dots show how many there are. The circle finishes the task, a tap on the card opens it. It can be switched off in Settings, Tasks.
+- **New backgrounds (Android).** Midnight, Lavender, Coffee, Dot grid, Glowing dots, Bokeh, Blue bokeh, Rain on glass and City lights. Settings shows one short row; *See all* opens a gallery in groups (Colour, Pattern, Lights, Your photo) where a tap tries the background straight away.
+
+### Changed
+- **Settings are in tabs:** Account, Security, Tasks, Look and About.
+- **Glass cards look frosted on every background.** Notes and tasks blur what is behind them (one shared blur, so lists stay smooth), have a light frosted veil, and take a dark shade of the chosen background or photo. Notes with their own colour keep it.
+- The card and header sliders are now *transparency*: 0% is solid, higher shows more of the background.
+- The whole strip on the left of a task, top to bottom, ticks it off, not only the small circle.
+
+### Fixed
+- *All tasks* showed only tasks finished in the last week. It now shows every finished task from all categories.
+- In Liquid Glass the cards never became solid, whatever the slider said.
+- A note left open in the app no longer overwrites a line added from the Money widget in the meantime.
+
 ## [1.2.8] – 2026-11-23
 
 Web app and Android app. Needs the Nextcloud app update (new recording storage and a changed reminder setting).

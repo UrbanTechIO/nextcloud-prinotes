@@ -1,5 +1,6 @@
 import '../../data/local/database.dart';
 import '../../data/remote/api_client.dart';
+import '../money/money_widget_bridge.dart';
 import '../todo/providers/todo_provider.dart';
 import 'sync_service.dart';
 
@@ -13,6 +14,7 @@ class BackgroundSync {
       // Keep To-Do alarms and the home-screen widget in step with what sync just pulled.
       try {
         await TodoEffects.refresh(database);
+        await MoneyWidgetBridge.publish(database);
       } catch (_) {}
       return true;
     } catch (_) {

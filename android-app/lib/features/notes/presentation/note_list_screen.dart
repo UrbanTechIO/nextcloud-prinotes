@@ -1,3 +1,4 @@
+import '../../todo/presentation/missed_card.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
@@ -187,9 +188,14 @@ class _NoteListScreenState extends ConsumerState<NoteListScreen>
               return RefreshIndicator(
                 onRefresh: _sync,
                 edgeOffset: topInset,
-                child: CustomScrollView(
+                // One shared blur for all the glass note cards.
+                child: BackdropGroup(child: CustomScrollView(
                   slivers: [
                     SliverToBoxAdapter(child: SizedBox(height: 12 + topInset)),
+                    // Tasks whose due date has passed
+                    const SliverToBoxAdapter(
+                      child: Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: MissedTasksCard()),
+                    ),
                     if (pinned.isNotEmpty) ...[
                       const SliverToBoxAdapter(
                         child: Padding(
@@ -214,7 +220,7 @@ class _NoteListScreenState extends ConsumerState<NoteListScreen>
                     // Extra bottom padding so FAB / action bar doesn't cover notes
                     SliverToBoxAdapter(child: SizedBox(height: _selecting ? 96 : 80)),
                   ],
-                ),
+                )),
               );
             },
           ),

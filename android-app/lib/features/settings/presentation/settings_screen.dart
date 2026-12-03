@@ -2,6 +2,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'background_picker.dart';
+import '../../todo/providers/todo_provider.dart';
 import '../../todo/reminders/reminder_settings.dart';
 import '../../update/update_checker.dart';
 import '../../update/update_ui.dart';
@@ -68,170 +70,205 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Scaffold(
       extendBodyBehindAppBar: glass.glass,
       appBar: GlassAppBar(settings: glass, title: const Text('Settings')),
-      body: ListView(
-        padding: EdgeInsets.only(top: GlassAppBar.bodyTopInset(context, glass)),
-        children: [
-          // Account section
-          _sectionHeader('Account'),
-          ListTile(
-            leading: const Icon(Icons.cloud_outlined),
-            title: const Text('Server'),
-            subtitle: Text(_serverUrl),
+      // Grouped by what they are about, one tab each.
+      body: DefaultTabController(
+        length: 5,
+        child: Column(children: [
+          SizedBox(height: GlassAppBar.bodyTopInset(context, glass)),
+          const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [
+              Tab(text: 'Account'),
+              Tab(text: 'Security'),
+              Tab(text: 'Tasks'),
+              Tab(text: 'Look'),
+              Tab(text: 'About'),
+            ],
           ),
-          ListTile(
-            leading: const Icon(Icons.person_outline),
-            title: const Text('Username'),
-            subtitle: Text(_username),
-          ),
-          ListTile(
-            leading: const Icon(Icons.key_outlined),
-            title: const Text('Update app password'),
-            subtitle: const Text('Use after regenerating a Nextcloud app password'),
-            onTap: _updateAppPassword,
-          ),
-          ListTile(
-            leading: const Icon(Icons.logout),
-            title: const Text('Sign out'),
-            onTap: _signOut,
-          ),
+          Expanded(
+            child: TabBarView(children: [
+              _tab([
+                // Account section
+                ListTile(
+                  leading: const Icon(Icons.cloud_outlined),
+                  title: const Text('Server'),
+                  subtitle: Text(_serverUrl),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.person_outline),
+                  title: const Text('Username'),
+                  subtitle: Text(_username),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.key_outlined),
+                  title: const Text('Update app password'),
+                  subtitle: const Text('Use after regenerating a Nextcloud app password'),
+                  onTap: _updateAppPassword,
+                ),
+                ListTile(
+                  leading: const Icon(Icons.logout),
+                  title: const Text('Sign out'),
+                  onTap: _signOut,
+                ),
+              ]),
+              _tab([
+                // Security section
+                SwitchListTile(
+                  secondary: const Icon(Icons.lock_outline),
+                  title: const Text('App lock'),
+                  subtitle: const Text('Require PIN or biometric to open PriNotes'),
+                  value: _lockEnabled,
+                  onChanged: _toggleLock,
+                ),
+                if (_lockEnabled) ...[
+                  ListTile(
+                    leading: const Icon(Icons.pin_outlined),
+                    title: const Text('Change PIN'),
+                    onTap: _changePIN,
+                  ),
+                  SwitchListTile(
+                    secondary: const Icon(Icons.fingerprint),
+                    title: const Text('Biometric unlock'),
+                    subtitle: _biometricAvailable
+                        ? null
+                        : const Text('Enroll a fingerprint or face in device settings first'),
+                    value: _lockType == 'biometric' || _lockType == 'both',
+                    onChanged: _toggleBiometric,
+                  ),
+                ],
+              ]),
+              _tab([
+                // Reminders
+                _sectionHeader('Reminders'),
+                SwitchListTile(
+                  secondary: const Icon(Icons.notifications_active_outlined),
+                  title: const Text('Also notify through Nextcloud'),
+                  subtitle: Text(_ncReminders == null
+                      ? 'Needs a connection to the server'
+                      : 'To-Do reminders always come from PriNotes. Turn this on to also get one in the Nextcloud app.'),
+                  value: _ncReminders ?? false,
+                  onChanged: _ncReminders == null
+                      ? null
+                      : (v) async {
+                          setState(() => _ncReminders = v);
+                          final ok = await ReminderSettings(ref.read(apiClientProvider)).saveNextcloudReminders(v);
+                          if (!ok && mounted) {
+                            setState(() => _ncReminders = !v);
+                            ScaffoldMessenger.of(context)
+                                .showSnackBar(const SnackBar(content: Text('Could not save. Check your connection')));
+                          }
+                        },
+                ),
 
-          // Security section
-          _sectionHeader('Security'),
-          SwitchListTile(
-            secondary: const Icon(Icons.lock_outline),
-            title: const Text('App lock'),
-            subtitle: const Text('Require PIN or biometric to open PriNotes'),
-            value: _lockEnabled,
-            onChanged: _toggleLock,
-          ),
-          if (_lockEnabled) ...[
-            ListTile(
-              leading: const Icon(Icons.pin_outlined),
-              title: const Text('Change PIN'),
-              onTap: _changePIN,
-            ),
-            SwitchListTile(
-              secondary: const Icon(Icons.fingerprint),
-              title: const Text('Biometric unlock'),
-              subtitle: _biometricAvailable
-                  ? null
-                  : const Text('Enroll a fingerprint or face in device settings first'),
-              value: _lockType == 'biometric' || _lockType == 'both',
-              onChanged: _toggleBiometric,
-            ),
-          ],
-
-          // Reminders
-          _sectionHeader('Reminders'),
-          SwitchListTile(
-            secondary: const Icon(Icons.notifications_active_outlined),
-            title: const Text('Also notify through Nextcloud'),
-            subtitle: Text(_ncReminders == null
-                ? 'Needs a connection to the server'
-                : 'To-Do reminders always come from PriNotes. Turn this on to also get one in the Nextcloud app.'),
-            value: _ncReminders ?? false,
-            onChanged: _ncReminders == null
-                ? null
-                : (v) async {
-                    setState(() => _ncReminders = v);
-                    final ok = await ReminderSettings(ref.read(apiClientProvider)).saveNextcloudReminders(v);
-                    if (!ok && mounted) {
-                      setState(() => _ncReminders = !v);
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not save. Check your connection')));
-                    }
+                _sectionHeader('Missed tasks'),
+                SwitchListTile(
+                  secondary: const Icon(Icons.warning_amber_rounded),
+                  title: const Text('Missed tasks card'),
+                  subtitle: const Text('Glowing card for tasks past their due date, on the Notes and To-Do pages'),
+                  value: ref.watch(missedCardProvider),
+                  onChanged: (v) {
+                    ref.read(missedCardProvider.notifier).state = v;
+                    saveMissedCard(v);
                   },
-          ),
+                ),
+              ]),
+              _tab([
+                // Appearance
+                _sectionHeader('Theme'),
+                _themeOption(glass, ThemeStyle.classic, 'Classic', 'Navy, solid', const Color(0xFF1E293B)),
+                _themeOption(glass, ThemeStyle.frosted, 'Frosted Glass', 'Blurred bar and cards', null),
+                _themeOption(glass, ThemeStyle.liquid, 'Liquid Glass', 'Floating glass capsules', null),
+                if (glass.glass) ...[
+                  _opacitySlider(
+                    'Header bar transparency',
+                    glass.headerOpacity,
+                    ref.read(glassProvider.notifier).setHeaderOpacity,
+                  ),
+                  _opacitySlider(
+                    'Card transparency (notes and tasks)',
+                    glass.cardOpacity,
+                    ref.read(glassProvider.notifier).setCardOpacity,
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Text('0% is solid. Higher values show more of the background through the glass.',
+                        style: TextStyle(fontSize: 12, color: Colors.grey)),
+                  ),
+                  _sectionHeader('Background'),
+                  BackgroundRow(onPickPhoto: _pickImage),
+                ],
+                ListTile(
+                  leading: const Icon(Icons.brightness_6_outlined),
+                  title: const Text('Light / dark mode'),
+                  subtitle: glass.glass ? const Text('The glass themes are always dark') : null,
+                  enabled: !glass.glass,
+                  trailing: DropdownButton<ThemeMode>(
+                    value: _themeMode,
+                    underline: const SizedBox(),
+                    items: const [
+                      DropdownMenuItem(value: ThemeMode.system, child: Text('System')),
+                      DropdownMenuItem(value: ThemeMode.light, child: Text('Light')),
+                      DropdownMenuItem(value: ThemeMode.dark, child: Text('Dark')),
+                    ],
+                    onChanged: glass.glass
+                        ? null
+                        : (mode) {
+                            if (mode == null) return;
+                            setState(() => _themeMode = mode);
+                            ref.read(themeModeProvider.notifier).state = mode;
+                          },
+                  ),
+                ),
+              ]),
+              _tab([
+                // Updates
+                _sectionHeader('Updates'),
+                ListTile(
+                  leading: _checkingUpdate
+                      ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.system_update_outlined),
+                  title: const Text('Check for updates'),
+                  subtitle: Text(ref.watch(availableUpdateProvider) != null
+                      ? 'Version ${ref.watch(availableUpdateProvider)!.version} is available'
+                      : 'Looks for a new release on GitHub'),
+                  onTap: _checkingUpdate
+                      ? null
+                      : () async {
+                          setState(() => _checkingUpdate = true);
+                          try {
+                            await checkForUpdateManually(context, ref);
+                          } finally {
+                            if (mounted) setState(() => _checkingUpdate = false);
+                          }
+                        },
+                ),
 
-          // Appearance
-          _sectionHeader('Appearance'),
-          _themeOption(glass, ThemeStyle.classic, 'Classic', 'Navy, solid', const Color(0xFF1E293B)),
-          _themeOption(glass, ThemeStyle.frosted, 'Frosted Glass', 'Blurred bar and cards', null),
-          _themeOption(glass, ThemeStyle.liquid, 'Liquid Glass', 'Floating glass capsules', null),
-          if (glass.glass) ...[
-            _opacitySlider(
-              'Header bar opacity',
-              glass.headerOpacity,
-              ref.read(glassProvider.notifier).setHeaderOpacity,
-            ),
-            _opacitySlider(
-              'Note card opacity',
-              glass.cardOpacity,
-              ref.read(glassProvider.notifier).setCardOpacity,
-            ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text('Lower values show more of the background through the glass.',
-                  style: TextStyle(fontSize: 12, color: Colors.grey)),
-            ),
-            _sectionHeader('Background'),
-            _backgroundPicker(glass),
-          ],
-          ListTile(
-            leading: const Icon(Icons.brightness_6_outlined),
-            title: const Text('Light / dark mode'),
-            subtitle: glass.glass ? const Text('The glass themes are always dark') : null,
-            enabled: !glass.glass,
-            trailing: DropdownButton<ThemeMode>(
-              value: _themeMode,
-              underline: const SizedBox(),
-              items: const [
-                DropdownMenuItem(value: ThemeMode.system, child: Text('System')),
-                DropdownMenuItem(value: ThemeMode.light, child: Text('Light')),
-                DropdownMenuItem(value: ThemeMode.dark, child: Text('Dark')),
-              ],
-              onChanged: glass.glass
-                  ? null
-                  : (mode) {
-                      if (mode == null) return;
-                      setState(() => _themeMode = mode);
-                      ref.read(themeModeProvider.notifier).state = mode;
-                    },
-            ),
-          ),
+                // About
+                _sectionHeader('About'),
+                ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: const Text('Version'),
+                  subtitle: FutureBuilder<PackageInfo>(
+                    future: PackageInfo.fromPlatform(),
+                    builder: (_, snap) => Text(snap.hasData ? snap.data!.version : ''),
+                  ),
+                ),
+                const ListTile(
+                  leading: Icon(Icons.code),
+                  title: Text('PriNotes'),
+                  subtitle: Text('Open source note-taking for Nextcloud'),
+                ),
 
-          // Updates
-          _sectionHeader('Updates'),
-          ListTile(
-            leading: _checkingUpdate
-                ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.system_update_outlined),
-            title: const Text('Check for updates'),
-            subtitle: Text(ref.watch(availableUpdateProvider) != null
-                ? 'Version ${ref.watch(availableUpdateProvider)!.version} is available'
-                : 'Looks for a new release on GitHub'),
-            onTap: _checkingUpdate
-                ? null
-                : () async {
-                    setState(() => _checkingUpdate = true);
-                    try {
-                      await checkForUpdateManually(context, ref);
-                    } finally {
-                      if (mounted) setState(() => _checkingUpdate = false);
-                    }
-                  },
+              ]),
+            ]),
           ),
-
-          // About
-          _sectionHeader('About'),
-          ListTile(
-            leading: const Icon(Icons.info_outline),
-            title: const Text('Version'),
-            subtitle: FutureBuilder<PackageInfo>(
-              future: PackageInfo.fromPlatform(),
-              builder: (_, snap) => Text(snap.hasData ? snap.data!.version : ''),
-            ),
-          ),
-          const ListTile(
-            leading: Icon(Icons.code),
-            title: Text('PriNotes'),
-            subtitle: Text('Open source note-taking for Nextcloud'),
-          ),
-
-          const SizedBox(height: 40),
-        ],
+        ]),
       ),
     );
   }
+
+  Widget _tab(List<Widget> children) => ListView(padding: const EdgeInsets.only(bottom: 40), children: children);
 
   Widget _themeOption(GlassSettings glass, ThemeStyle style, String title, String subtitle, Color? solid) {
     final selected = glass.style == style;
@@ -262,68 +299,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _bgTile({required bool selected, required VoidCallback onTap, required String label, required Widget child}) {
-    final primary = Theme.of(context).colorScheme.primary;
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          width: 64,
-          height: 96,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: selected ? primary : Colors.white24, width: selected ? 3 : 1),
-          ),
-          child: ClipRRect(borderRadius: BorderRadius.circular(9), child: child),
-        ),
-        const SizedBox(height: 4),
-        Text(label, style: TextStyle(fontSize: 11, color: selected ? primary : null)),
-      ]),
-    );
-  }
-
-  Widget _backgroundPicker(GlassSettings glass) {
-    final notifier = ref.read(glassProvider.notifier);
-    final custom = glass.customPath;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      child: Wrap(spacing: 12, runSpacing: 12, children: [
-        for (final p in kGlassBackgrounds)
-          _bgTile(
-            selected: glass.background == p.id,
-            onTap: () => notifier.setPreset(p.id),
-            label: p.name,
-            // Draw at phone size, then shrink, so the thumbnail matches the real backdrop.
-            child: FittedBox(
-              fit: BoxFit.cover,
-              child: SizedBox(width: 400, height: 800, child: GlassBackdrop.preset(p)),
-            ),
-          ),
-        if (custom != null)
-          _bgTile(
-            selected: glass.background == 'custom',
-            onTap: () => notifier.setPreset('custom'),
-            label: 'Yours',
-            child: Image.file(File(custom), fit: BoxFit.cover, cacheWidth: 200,
-                errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.black26)),
-          ),
-        _bgTile(
-          selected: false,
-          onTap: _pickImage,
-          label: custom == null ? 'Add photo' : 'Change',
-          child: const ColoredBox(color: Colors.black26, child: Center(child: Icon(Icons.add_photo_alternate_outlined))),
-        ),
-      ]),
-    );
-  }
-
   Future<void> _pickImage() async {
     try {
       final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 88);
       if (f == null) return;
       await ref.read(glassProvider.notifier).setCustomImage(f.path);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not use that image')));
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not use that image')));
     }
   }
 
@@ -333,11 +316,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Text(label),
-          Text('${(value * 100).round()}%'),
+          Text('${transparencyPercent(value)}%'),
         ]),
+        // Shown as transparency (0% = solid); the setting itself is the opacity.
         Slider(
-          value: value,
-          onChanged: onChanged,
+          value: 1 - value,
+          onChanged: (t) => onChanged(opacityFromTransparency(t)),
           onChangeEnd: (_) => ref.read(glassProvider.notifier).save(),
         ),
       ]),
@@ -399,8 +383,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 maxLength: 8,
                 decoration: const InputDecoration(labelText: 'Confirm PIN'),
               ),
-              if (error != null)
-                Text(error!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+              if (error != null) Text(error!, style: const TextStyle(color: Colors.red, fontSize: 12)),
             ],
           ),
           actions: [
@@ -416,7 +399,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   return;
                 }
                 await ref.read(authStateProvider.notifier).setPin(pinCtrl.text);
-                setState(() { _lockEnabled = true; _lockType = 'pin'; });
+                setState(() {
+                  _lockEnabled = true;
+                  _lockType = 'pin';
+                });
                 if (ctx.mounted) Navigator.pop(ctx);
               },
               child: const Text('Set PIN'),
@@ -463,7 +449,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 controller: pwCtrl,
                 obscureText: true,
                 decoration: const InputDecoration(labelText: 'New app password'),
-                onChanged: (_) { if (errorMsg != null) setDialogState(() => errorMsg = null); },
+                onChanged: (_) {
+                  if (errorMsg != null) setDialogState(() => errorMsg = null);
+                },
               ),
               if (errorMsg != null)
                 Padding(

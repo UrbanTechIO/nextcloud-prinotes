@@ -1,5 +1,7 @@
 import 'dart:io';
 import 'dart:ui';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -205,15 +207,26 @@ Future<double?> readStatusBarHeight() async {
 
 // ── Backdrop ────────────────────────────────────────────────────────────────
 
-/// A built-in backdrop: a dark two-stop gradient with three soft colour blobs.
+/// How a built-in backdrop is drawn over its gradient.
+enum BackdropKind { blobs, dots, glowDots, bokeh, rain, city }
+
+/// A built-in backdrop: a dark two-stop gradient with three colours drawn over it ([kind] says how:
+/// soft blobs, a dot grid, lights...). The colours also set the card colour ([presetTone]).
 class GlassBackgroundPreset {
   final String id;
   final String name;
   final Color top;
   final Color bottom;
-  final List<Color> blobs; // top-left, right, bottom-left
-  const GlassBackgroundPreset(this.id, this.name, this.top, this.bottom, this.blobs);
+  final List<Color> blobs; // the three colours; for blobs: top-left, right, bottom-left
+  /// The group it is listed under in the background gallery.
+  final String group;
+  final BackdropKind kind;
+  const GlassBackgroundPreset(this.id, this.name, this.top, this.bottom, this.blobs,
+      {this.group = 'Colour', this.kind = BackdropKind.blobs});
 }
+
+/// The groups of the background gallery, in order; 'Your photo' holds the user's own image.
+const kBackgroundGroups = ['Colour', 'Pattern', 'Lights', 'Your photo'];
 
 const kGlassBackgrounds = <GlassBackgroundPreset>[
   GlassBackgroundPreset('aurora', 'Aurora', Color(0xFF0F172A), Color(0xFF14123A),
@@ -230,7 +243,154 @@ const kGlassBackgrounds = <GlassBackgroundPreset>[
       [Color(0xFFF59E0B), Color(0xFFEF4444), Color(0xFFEAB308)]),
   GlassBackgroundPreset('graphite', 'Graphite', Color(0xFF0F1115), Color(0xFF15171C),
       [Color(0xFF64748B), Color(0xFF475569), Color(0xFF94A3B8)]),
+  GlassBackgroundPreset('midnight', 'Midnight', Color(0xFF0A0F24), Color(0xFF101A3A),
+      [Color(0xFF3B82F6), Color(0xFF6366F1), Color(0xFF22D3EE)]),
+  GlassBackgroundPreset('lavender', 'Lavender', Color(0xFF16122A), Color(0xFF1E1638),
+      [Color(0xFFA78BFA), Color(0xFFF0ABFC), Color(0xFF818CF8)]),
+  GlassBackgroundPreset('coffee', 'Coffee', Color(0xFF1A120C), Color(0xFF22170F),
+      [Color(0xFFB45309), Color(0xFFD97706), Color(0xFF78350F)]),
+  GlassBackgroundPreset('dotgrid', 'Dot grid', Color(0xFF111827), Color(0xFF1F2937),
+      [Color(0xFFE2E8F0), Color(0xFF94A3B8), Color(0xFF64748B)],
+      group: 'Pattern', kind: BackdropKind.dots),
+  GlassBackgroundPreset('glowdots', 'Glowing dots', Color(0xFF0B1220), Color(0xFF0B1220),
+      [Color(0xFF7DD3FC), Color(0xFF1E3A5F), Color(0xFF38BDF8)],
+      group: 'Pattern', kind: BackdropKind.glowDots),
+  GlassBackgroundPreset('bokeh', 'Bokeh', Color(0xFF120D0A), Color(0xFF120D0A),
+      [Color(0xFFF59E0B), Color(0xFFFBBF24), Color(0xFFFB923C)],
+      group: 'Lights', kind: BackdropKind.bokeh),
+  GlassBackgroundPreset('bluebokeh', 'Blue bokeh', Color(0xFF070D1A), Color(0xFF070D1A),
+      [Color(0xFF3B82F6), Color(0xFF60A5FA), Color(0xFF22D3EE)],
+      group: 'Lights', kind: BackdropKind.bokeh),
+  GlassBackgroundPreset('rain', 'Rain on glass', Color(0xFF111827), Color(0xFF1E293B),
+      [Color(0xFFCBD5E1), Color(0xFF94A3B8), Color(0xFF64748B)],
+      group: 'Lights', kind: BackdropKind.rain),
+  GlassBackgroundPreset('city', 'City lights', Color(0xFF0B0F1E), Color(0xFF1A1426),
+      [Color(0xFFFBBF24), Color(0xFFF472B6), Color(0xFF60A5FA)],
+      group: 'Lights', kind: BackdropKind.city),
 ];
+
+/// Draws the non-blob backdrops. A fixed seed keeps the same picture on every frame and every start.
+class _BackdropPainter extends CustomPainter {
+  final GlassBackgroundPreset p;
+  _BackdropPainter(this.p);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rnd = math.Random(p.id.hashCode);
+    final paint = Paint();
+    switch (p.kind) {
+      case BackdropKind.blobs:
+        return;
+      case BackdropKind.dots:
+      case BackdropKind.glowDots:
+        final glow = p.kind == BackdropKind.glowDots;
+        final centre = Offset(size.width * 0.3, size.height * 0.25);
+        if (glow) {
+          canvas.drawRect(
+              Offset.zero & size,
+              Paint()
+                ..shader = RadialGradient(
+                  center: const Alignment(-0.4, -0.5),
+                  radius: 0.9,
+                  colors: [p.blobs[1], p.blobs[1].withOpacity(0)],
+                ).createShader(Offset.zero & size));
+        }
+        const gap = 22.0;
+        for (var y = gap / 2; y < size.height; y += gap) {
+          for (var x = gap / 2; x < size.width; x += gap) {
+            final a = glow ? (0.8 - (Offset(x, y) - centre).distance / (size.shortestSide * 1.1)).clamp(0.12, 0.8) : 0.22;
+            canvas.drawCircle(Offset(x, y), 1.8, paint..color = p.blobs[0].withOpacity(a.toDouble()));
+          }
+        }
+      case BackdropKind.bokeh:
+        paint.maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
+        for (var i = 0; i < 18; i++) {
+          final r = size.shortestSide * (0.04 + rnd.nextDouble() * 0.11);
+          paint.color = p.blobs[i % 3].withOpacity(0.12 + rnd.nextDouble() * 0.25);
+          canvas.drawCircle(Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height), r, paint);
+        }
+      case BackdropKind.rain:
+        for (var i = 0; i < 90; i++) {
+          final o = Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height);
+          final r = 2 + rnd.nextDouble() * 5;
+          canvas.drawOval(Rect.fromCenter(center: o, width: r * 2, height: r * 2.6),
+              paint..color = p.blobs[0].withOpacity(0.10 + rnd.nextDouble() * 0.14));
+          if (rnd.nextDouble() > 0.6) {
+            canvas.drawLine(o, o.translate(0, 20 + rnd.nextDouble() * 60),
+                Paint()
+                  ..color = p.blobs[0].withOpacity(0.10)
+                  ..strokeWidth = 1.5);
+          }
+        }
+      case BackdropKind.city:
+        final lights = Paint()..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
+        for (var i = 0; i < 30; i++) {
+          lights.color = p.blobs[i % 3].withOpacity(0.15 + rnd.nextDouble() * 0.25);
+          canvas.drawCircle(
+              Offset(rnd.nextDouble() * size.width, size.height * (0.55 + rnd.nextDouble() * 0.45)),
+              size.shortestSide * (0.015 + rnd.nextDouble() * 0.05),
+              lights);
+        }
+        final house = Paint()..color = const Color(0xE605070F);
+        var x = 0.0;
+        while (x < size.width) {
+          final w = size.width * (0.06 + rnd.nextDouble() * 0.1);
+          final h = size.height * (0.15 + rnd.nextDouble() * 0.3);
+          canvas.drawRect(Rect.fromLTWH(x, size.height - h, w, h), house);
+          x += w;
+        }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BackdropPainter old) => old.p.id != p.id;
+}
+
+// ── Card colour from the background ─────────────────────────────────────────
+
+/// A dark card colour in the hue of [c]: the cards follow the backdrop but stay dark enough for white text.
+Color toneFrom(Color c) {
+  final h = HSLColor.fromColor(c);
+  return h.withSaturation(h.saturation.clamp(0.0, 0.45).toDouble()).withLightness(0.17).toColor();
+}
+
+/// The card colour for a built-in background: its colour blobs mixed, made dark.
+Color presetTone(GlassBackgroundPreset p) {
+  double avg(double Function(Color) f) => p.blobs.map(f).reduce((a, b) => a + b) / p.blobs.length;
+  return toneFrom(Color.from(alpha: 1, red: avg((c) => c.r), green: avg((c) => c.g), blue: avg((c) => c.b)));
+}
+
+/// The card colour for the user's own photo: its average colour, made dark. Null if it cannot be read.
+Future<Color?> imageTone(String path) async {
+  try {
+    final codec = await ui.instantiateImageCodec(await File(path).readAsBytes(), targetWidth: 16, targetHeight: 16);
+    final image = (await codec.getNextFrame()).image;
+    final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    image.dispose();
+    if (data == null) return null;
+    var r = 0, g = 0, b = 0, n = 0;
+    for (var i = 0; i + 3 < data.lengthInBytes; i += 4) {
+      r += data.getUint8(i);
+      g += data.getUint8(i + 1);
+      b += data.getUint8(i + 2);
+      n++;
+    }
+    if (n == 0) return null;
+    return toneFrom(Color.fromARGB(255, r ~/ n, g ~/ n, b ~/ n));
+  } catch (_) {
+    return null;
+  }
+}
+
+/// The base colour of the glass cards, following the chosen background.
+final backdropToneProvider = FutureProvider<Color>((ref) async {
+  final (bg, path) = ref.watch(glassProvider.select((s) => (s.background, s.customPath)));
+  if (bg == 'custom' && path != null) {
+    final t = await imageTone(path);
+    if (t != null) return t;
+  }
+  return presetTone(kGlassBackgrounds.where((b) => b.id == bg).firstOrNull ?? kGlassBackgrounds.first);
+});
 
 /// Backdrop behind every screen in the glass themes, so there is something for the glass to blur.
 /// [background] is a preset id, or 'custom' with the image at [customPath].
@@ -258,11 +418,13 @@ class GlassBackdrop extends StatelessWidget {
         decoration: BoxDecoration(
           gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [p.top, p.bottom]),
         ),
-        child: Stack(fit: StackFit.expand, children: [
-          blob(const Alignment(-1.2, -0.95), p.blobs[0], 520 * scale, 0.75),
-          blob(const Alignment(1.3, 0.05), p.blobs[1], 480 * scale, 0.65),
-          blob(const Alignment(-0.7, 1.15), p.blobs[2], 440 * scale, 0.45),
-        ]),
+        child: p.kind == BackdropKind.blobs
+            ? Stack(fit: StackFit.expand, children: [
+                blob(const Alignment(-1.2, -0.95), p.blobs[0], 520 * scale, 0.75),
+                blob(const Alignment(1.3, 0.05), p.blobs[1], 480 * scale, 0.65),
+                blob(const Alignment(-0.7, 1.15), p.blobs[2], 440 * scale, 0.45),
+              ])
+            : RepaintBoundary(child: CustomPaint(painter: _BackdropPainter(p), size: Size.infinite)),
       );
 
   @override
@@ -284,6 +446,14 @@ class GlassBackdrop extends StatelessWidget {
   }
 }
 
+/// Settings shows the glass sliders as transparency (0% = solid); the settings keep storing opacity.
+int transparencyPercent(double opacity) => ((1 - opacity) * 100).round();
+double opacityFromTransparency(double transparency) => (1 - transparency).clamp(0.0, 1.0).toDouble();
+
+/// The frosted veil over every glass card: a milky haze, brighter at the top-left. It makes a card read
+/// as frosted glass on any background, also plain ones or fine patterns that the blur melts away.
+final kFrostVeil = [Colors.white.withOpacity(0.17), Colors.white.withOpacity(0.07), Colors.white.withOpacity(0.05)];
+
 // ── Glass surface ───────────────────────────────────────────────────────────
 
 /// A pane of glass over the backdrop. Returns [child] untouched in the Classic theme, so callers
@@ -299,7 +469,7 @@ class GlassPanel extends ConsumerWidget {
   final Color? borderColor;
 
   /// Blur what is behind the panel. Every blur needs its own offscreen buffer, so lists of cards turn it
-  /// off (over the smooth backdrop it is barely visible) and keep it for the few bars and menus.
+  /// off and are wrapped in a [BackdropGroup] instead, which blurs all of them in one shared pass.
   final bool blur;
 
   const GlassPanel({
@@ -318,58 +488,67 @@ class GlassPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(glassProvider);
     if (!s.glass) return child;
-    Widget blurred(double sigma, Widget c) =>
-        blur ? BackdropFilter(filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma), child: c) : c;
+    // Cards in a list sit in a [BackdropGroup]: all of them share one blur pass, so the list gets the
+    // frosted haze without the cost of a separate blur per card.
+    final group = blur ? null : BackdropGroup.of(context);
+    Widget blurred(double sigma, Widget c) {
+      final filter = ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
+      if (blur) return BackdropFilter(filter: filter, child: c);
+      if (group != null) return BackdropFilter.grouped(filter: filter, child: c);
+      return c;
+    }
     final r = BorderRadius.circular(radius);
     final op = opacity ?? (header ? s.headerOpacity : s.cardOpacity);
 
+    // The card's own colour: slate, or slate tinted by the note's colour. At opacity 1 (0% transparency in
+    // Settings) it is solid; a tinted card keeps a little colour even when fully see-through.
+    // Untinted cards follow the background's colour; a note's own colour is kept as it is.
+    final tone = ref.watch(backdropToneProvider).valueOrNull ??
+        presetTone(kGlassBackgrounds.where((b) => b.id == s.background).firstOrNull ?? kGlassBackgrounds.first);
+    final solid = tint == null ? tone : Color.alphaBlend(tint!.withOpacity(0.35), const Color(0xFF1E293B));
+    final fill = solid.withOpacity(tint == null ? op : op.clamp(0.15, 1.0).toDouble());
+
+    // The veil: white, or the note's own colour for a coloured note.
+    final veil = tint == null ? kFrostVeil : [tint!.withOpacity(0.30), tint!.withOpacity(0.12), tint!.withOpacity(0.08)];
+    Widget pane(Color border) => Container(
+          decoration: BoxDecoration(borderRadius: r, color: fill),
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              borderRadius: r,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                stops: const [0, 0.45, 1],
+                colors: veil,
+              ),
+              border: Border.all(color: borderColor ?? border),
+            ),
+            // a thin light line along the top edge, like light catching the glass
+            foregroundDecoration: BoxDecoration(
+              borderRadius: r,
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: const [0, 0.03],
+                colors: [Colors.white.withOpacity(0.35), Colors.white.withOpacity(0)],
+              ),
+            ),
+            child: child,
+          ),
+        );
+
     if (s.liquid) {
-      final base = tint ?? Colors.white;
-      final top = tint != null ? 0.38 : (0.24 - op * 0.17).clamp(0.07, 0.24);
-      final bottom = tint != null ? 0.10 : 0.05;
       return DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: r,
           boxShadow: const [BoxShadow(color: Color(0x47050A1E), blurRadius: 16, offset: Offset(0, 6))],
         ),
-        child: ClipRRect(
-          borderRadius: r,
-          child: blurred(
-            12,
-            Container(
-              padding: padding,
-              decoration: BoxDecoration(
-                borderRadius: r,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [base.withOpacity(top.toDouble()), base.withOpacity(bottom)],
-                ),
-                border: Border.all(color: borderColor ?? Colors.white.withOpacity(0.28)),
-              ),
-              child: child,
-            ),
-          ),
-        ),
+        child: ClipRRect(borderRadius: r, child: blurred(12, pane(Colors.white.withOpacity(0.28)))),
       );
     }
 
-    final base = tint ?? const Color(0xFF1E293B);
-    return ClipRRect(
-      borderRadius: r,
-      child: blurred(
-        14,
-        Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            borderRadius: r,
-            color: base.withOpacity(tint != null ? (op * 0.8).clamp(0.12, 0.6) : op),
-            border: Border.all(color: borderColor ?? Colors.white.withOpacity(0.14)),
-          ),
-          child: child,
-        ),
-      ),
-    );
+    return ClipRRect(borderRadius: r, child: blurred(14, pane(Colors.white.withOpacity(0.28))));
   }
 }
 

@@ -46,4 +46,7 @@ dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'
     implementation 'androidx.window:window:1.2.0'
     implementation 'androidx.window:window-java:1.2.0'
+    // On-device AI (Gemini Nano) for Money block commands
+    implementation 'com.google.mlkit:genai-prompt:1.0.0-beta4'
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'
 }

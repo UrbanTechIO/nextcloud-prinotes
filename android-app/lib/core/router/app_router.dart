@@ -9,6 +9,7 @@ import '../../features/notes/presentation/note_editor_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/todo/presentation/todo_screen.dart';
+import '../../features/money/money_action_screen.dart';
 
 /// Where to send the user, or null to stay. [pending] is the page that was asked for while the app was
 /// locked (widget or notification tap): after unlocking the user lands there instead of the notes list.
@@ -65,6 +66,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/setup', builder: (ctx, state) => const SetupScreen()),
       GoRoute(path: '/lock', builder: (ctx, state) => const LockScreen()),
       GoRoute(path: '/todo', builder: (ctx, state) => const TodoScreen()),
+      // Opened by the home-screen Money widget
+      GoRoute(
+        path: '/money/:kind/:note/:block',
+        builder: (ctx, state) => MoneyActionScreen(
+          key: ValueKey(state.matchedLocation),
+          kind: state.pathParameters['kind'] ?? 'add',
+          noteId: int.tryParse(state.pathParameters['note'] ?? '') ?? 0,
+          blockId: state.pathParameters['block'] ?? '',
+        ),
+      ),
       GoRoute(
         path: '/',
         builder: (ctx, state) => const NoteListScreen(),

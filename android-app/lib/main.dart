@@ -1,3 +1,7 @@
+import 'features/money/money_actions.dart';
+import 'features/money/money_overlay.dart';
+import 'features/notes/providers/notes_provider.dart' show databaseProvider;
+import 'features/money/money_widget_bridge.dart';
 import 'package:flutter/material.dart';
 import 'features/todo/todo_navigation.dart';
 import 'features/update/update_checker.dart';
@@ -29,6 +33,14 @@ void callbackDispatcher() {
     }
     return true;
   });
+}
+
+/// The Money widget's own small window over the home screen (started by MoneyOverlayActivity).
+@pragma('vm:entry-point')
+Future<void> moneyOverlayMain(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Workmanager().initialize(callbackDispatcher, isInDebugMode: false);
+  runApp(MoneyOverlayApp(action: MoneyAction.fromArgs(args), requestSync: scheduleSyncSoon));
 }
 
 Future<void> main() async {
@@ -68,9 +80,11 @@ Future<void> main() async {
   // Stored theme (Classic / Frosted / Liquid) is read first so the very first frame already has it.
   final initialGlass = await loadGlassSettings();
   final initialTodoView = await loadTodoView();
+  final initialMissedCard = await loadMissedCard();
   final container = ProviderContainer(overrides: [
     glassInitialProvider.overrideWithValue(initialGlass),
     todoViewInitialProvider.overrideWithValue(initialTodoView),
+    missedCardInitialProvider.overrideWithValue(initialMissedCard),
   ]);
   runApp(UncontrolledProviderScope(container: container, child: const PriNotesApp()));
 
@@ -78,12 +92,22 @@ Future<void> main() async {
   // task's category.
   void openTask(int? id) => openTodoFromTap(container, id);
   TodoReminders.onOpenTask = openTask;
+  void openMoney(Uri? uri) {
+    final action = MoneyAction.fromUri(uri);
+    if (action != null) openMoneyFromTap(container, action);
+  }
+
   HomeWidget.widgetClicked.listen((uri) {
     if (uri?.scheme == 'todo') openTask(taskIdFromWidgetUri(uri));
+    openMoney(uri);
   });
+  // The Money widget follows the notes while the app runs.
+  MoneyWidgetBridge.watch(container.read(databaseProvider));
   final launchedFrom = await HomeWidget.initiallyLaunchedFromHomeWidget();
   if (launchedFrom?.scheme == 'todo') {
     WidgetsBinding.instance.addPostFrameCallback((_) => openTask(taskIdFromWidgetUri(launchedFrom)));
+  } else if (launchedFrom?.scheme == 'money') {
+    WidgetsBinding.instance.addPostFrameCallback((_) => openMoney(launchedFrom));
   } else {
     final fromNotification = await TodoReminders.launchTaskId();
     if (fromNotification != null) WidgetsBinding.instance.addPostFrameCallback((_) => openTask(fromNotification));
@@ -126,7 +150,12 @@ class _PriNotesAppState extends ConsumerState<PriNotesApp> with WidgetsBindingOb
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _measureStatusBar();
+    if (state == AppLifecycleState.resumed) {
+      _measureStatusBar();
+      // The Money widget's window may have changed notes: let the lists read them again.
+      final db = ProviderScope.containerOf(context).read(databaseProvider);
+      db.markTablesUpdated([db.notes]);
+    }
   }
 
   Future<void> _measureStatusBar() async {

@@ -1,3 +1,4 @@
+import '../../../money/money_block.dart';
 import 'dart:convert';
 import 'dart:math' show min;
 import 'package:flutter/material.dart';
@@ -340,6 +341,19 @@ class NoteCard extends ConsumerWidget {
               final rotation = (img?['rotation'] as num?)?.toDouble() ?? 0.0;
               items.add(const SizedBox(height: 4));
               items.add(_snapImageRotated(imgData, rotation));
+            }
+          } else if (insert is Map && insert['money'] is String) {
+            // A money block shows as its name and balance
+            flushLine();
+            final raw = (data['money'] as Map?)?[insert['money']];
+            if (raw is Map) {
+              final block = MoneyBlock.fromMap(raw);
+              items.add(Text(
+                '\u{1F4B0} ${block.name}: ${formatCents(block.balanceCents)} ${block.currency}'.trim(),
+                style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: textColor, height: 1.5),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ));
             }
           } else if (insert is String) {
             int start = 0;

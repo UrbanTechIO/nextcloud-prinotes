@@ -123,6 +123,26 @@ Future<void> saveTodoView(TodoViewSel v) async {
   } catch (_) {}
 }
 
+/// Whether the glowing card of missed tasks shows on the Notes and To-Do pages (Settings → Tasks).
+/// Overridden in main() with the stored choice, so a switched-off card never flashes at start.
+final missedCardInitialProvider = Provider<bool>((_) => true);
+final missedCardProvider = StateProvider<bool>((ref) => ref.watch(missedCardInitialProvider));
+const _kMissedCard = 'missed_card_enabled';
+
+Future<bool> loadMissedCard() async {
+  try {
+    return await _todoViewStore.read(key: _kMissedCard) != 'false';
+  } catch (_) {
+    return true;
+  }
+}
+
+Future<void> saveMissedCard(bool on) async {
+  try {
+    await _todoViewStore.write(key: _kMissedCard, value: on ? 'true' : 'false');
+  } catch (_) {}
+}
+
 // ── Pure view logic (also unit-testable) ─────────────────────────────────────
 
 bool Function(Todo) todoPredicate(TodoViewSel sel, List<TodoList> lists, String today) {
@@ -151,7 +171,8 @@ List<Todo> finishedTodosFor(List<Todo> all, List<TodoList> lists, TodoViewSel se
   final p = todoPredicate(sel, lists, today);
   final weekAgo = nowSeconds() - 7 * 86400;
   return all
-      .where((t) => t.isDone && p(t) && (sel.smart == null || (t.doneAt ?? 0) >= weekAgo))
+      // The smart views only show the last week, except All tasks, which shows every finished task.
+      .where((t) => t.isDone && p(t) && (sel.smart == null || sel.smart == 'all' || (t.doneAt ?? 0) >= weekAgo))
       .toList()
     ..sort((a, b) => (b.doneAt ?? 0).compareTo(a.doneAt ?? 0));
 }

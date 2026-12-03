@@ -7,6 +7,7 @@ import '../data/todo_repository.dart';
 import '../providers/todo_provider.dart';
 import '../reminders/todo_reminders.dart';
 import '../../notes/providers/notes_provider.dart' show databaseProvider;
+import 'missed_card.dart';
 import 'todo_detail_sheet.dart';
 import 'todo_drawer.dart';
 import 'todo_list_form.dart';
@@ -123,9 +124,11 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
       floatingActionButton: _selecting
           ? null
           : GlassFab(onPressed: () => showTodoQuickAdd(context, lists: lists, view: view)),
-      body: ListView(
+      // One shared blur for all the glass cards in the list.
+      body: BackdropGroup(child: ListView(
         padding: EdgeInsets.fromLTRB(12, 8 + topInset, 12, 96),
         children: [
+          const MissedTasksCard(),
           if (open.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 48),
@@ -159,7 +162,7 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
               for (final t in finished) _card(t, lists, showPath, repo),
           ],
         ],
-      ),
+      )),
       ),
     );
   }
@@ -261,7 +264,8 @@ class _TodoCard extends ConsumerWidget {
           action: SnackBarAction(label: 'Undo', onPressed: () => repo.restoreTodo(snap)),
         ));
       },
-      child: _wrap(glass, scheme, Card(
+      child: _wrap(glass, scheme, Stack(children: [
+        Card(
         margin: glass.glass ? EdgeInsets.zero : const EdgeInsets.symmetric(vertical: 4),
         color: glass.glass ? Colors.transparent : (selected ? scheme.primary.withValues(alpha: 0.18) : null),
         shape: glass.glass ? const RoundedRectangleBorder() : null,
@@ -270,8 +274,8 @@ class _TodoCard extends ConsumerWidget {
           child: ListTile(
             onTap: selecting ? onToggleSelect : () => showTodoDetailSheet(context, todo.id),
             onLongPress: onToggleSelect,
-            leading: GestureDetector(
-              onTap: selecting ? onToggleSelect : () => repo.toggleDone(todo.id),
+            leading: KeyedSubtree(
+              key: ValueKey('check-${todo.id}'),
               child: Container(
                 width: 22,
                 height: 22,
@@ -291,7 +295,21 @@ class _TodoCard extends ConsumerWidget {
             ),
           ),
         ),
-      )),
+      ),
+        // The whole strip on the left, top to bottom, acts as the round check: easier to hit than the circle.
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: 56,
+          child: GestureDetector(
+            key: ValueKey('check-area-${todo.id}'),
+            behavior: HitTestBehavior.opaque,
+            onTap: selecting ? onToggleSelect : () => repo.toggleDone(todo.id),
+            onLongPress: onToggleSelect,
+          ),
+        ),
+      ])),
     );
   }
 

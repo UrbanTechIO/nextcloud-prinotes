@@ -12,6 +12,8 @@ import 'widgets/note_page_editor.dart';
 import 'widgets/note_lock_screen.dart';
 import 'widgets/note_options_sheet.dart';
 import '../../scan/scan_panel.dart';
+import '../../money/money_block.dart';
+import '../../money/money_dialogs.dart';
 import '../../voice/server_voice_api.dart';
 import '../../voice/voice_content.dart';
 import '../../voice/voice_recorder.dart';
@@ -34,7 +36,7 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> with Widget
   Note? _note;
   final _titleCtrl = TextEditingController();
   Map<String, dynamic> _content = {};
-  final _editorKey = GlobalKey<NotePageEditorState>();
+  var _editorKey = GlobalKey<NotePageEditorState>(); // a new one when the note is reloaded
   bool _scanning = false;
   /// Saves at most once per minute while editing, and right away when leaving the editor or the app.
   static const _saveInterval = Duration(seconds: 60);
@@ -62,7 +64,34 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> with Widget
   /// Leaving the app (home, app switch, screen off) saves right away, because the system may kill it.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _saver.flush();
+    if (state != AppLifecycleState.resumed) {
+      _saver.flush();
+    } else {
+      _reloadIfChangedElsewhere();
+    }
+  }
+
+  /// The Money widget's window writes to the note while this screen is in the background: show what it saved,
+  /// so that the next save here does not undo it. Unsaved edits made here are never thrown away.
+  Future<void> _reloadIfChangedElsewhere() async {
+    final old = _note;
+    if (old == null || _loading || _saver.dirty) return;
+    final db = ref.read(databaseProvider);
+    final fresh = await db.getNoteById(old.id);
+    if (!mounted || fresh == null || _saver.dirty) return;
+    if (fresh.updatedAt == old.updatedAt && fresh.content == old.content) return;
+    final content = migrateNoteContent(fresh.content);
+    if (jsonEncode(content) == jsonEncode(_editorKey.currentState?.currentContent() ?? _content)) {
+      _note = fresh;
+      return;
+    }
+    setState(() {
+      _note = fresh;
+      _titleCtrl.text = fresh.title;
+      _content = content;
+      _editorKey = GlobalKey<NotePageEditorState>();
+    });
+    _setBaselineWhenReady();
   }
 
   Future<void> _load() async {
@@ -295,6 +324,10 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> with Widget
                 _AttachOption(Icons.document_scanner_outlined,'Scan',      () { Navigator.pop(ctx); _startScan(); }),
                 _AttachOption(Icons.table_chart_outlined,   'Table',       () { Navigator.pop(ctx); _comingSoon('Table');             }),
               ]),
+              const SizedBox(height: 8),
+              _attachRow([
+                _AttachOption(Icons.account_balance_wallet_outlined, 'Money', () { Navigator.pop(ctx); _addMoneyBlock(); }),
+              ]),
             ],
           ),
         ),
@@ -336,6 +369,15 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> with Widget
     final bytes = await file.readAsBytes();
     final dataUrl = 'data:${file.mimeType ?? 'image/jpeg'};base64,${base64Encode(bytes)}';
     _editorKey.currentState?.addImage(dataUrl, aspect: await imageAspect(bytes));
+    _markChanged();
+  }
+
+  /// Asks for the name and starting amount, then adds a Money block at the cursor.
+  Future<void> _addMoneyBlock() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final block = await showMoneySettings(context);
+    if (block == null || !mounted) return;
+    _editorKey.currentState?.addMoneyBlock(newEntryId(), block.toMap());
     _markChanged();
   }
 

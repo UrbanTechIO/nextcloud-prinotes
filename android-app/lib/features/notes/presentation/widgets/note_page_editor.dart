@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../data/image_size.dart';
+import '../../../money/money_block.dart';
+import '../../../money/money_card.dart';
 import '../../../voice/voice_playback.dart';
 import '../../../voice/voice_store.dart';
 import '../../../voice/voice_tile.dart';
@@ -57,6 +59,8 @@ class NotePageEditorState extends State<NotePageEditor> {
   // Voice recordings: id -> { label, duration (ms), mime }. The audio is a separate file (see VoiceStore).
   final Map<String, Map<String, dynamic>> _voices = {};
   VoiceStore? _voiceStore;
+  // Money blocks: id -> { name, currency, start, entries } (see MoneyBlock).
+  final Map<String, Map<String, dynamic>> _money = {};
 
   // Drawing state
   late List<_Stroke> _strokes;
@@ -282,6 +286,10 @@ class NotePageEditorState extends State<NotePageEditor> {
       rawImages.forEach((k, v) {
         _images[k as String] = Map<String, dynamic>.from(v as Map);
       });
+      final rawMoney = content['money'] as Map? ?? {};
+      rawMoney.forEach((k, v) {
+        if (v is Map) _money[k as String] = Map<String, dynamic>.from(v);
+      });
       final rawVoices = content['voices'] as Map? ?? {};
       rawVoices.forEach((k, v) {
         if (v is Map) _voices[k as String] = Map<String, dynamic>.from(v);
@@ -297,7 +305,7 @@ class NotePageEditorState extends State<NotePageEditor> {
             return {'insert': '────────────────────\n'};
           }
           // Any other unknown embed — skip by rendering as empty paragraph
-          if (!insert.containsKey('image') && !insert.containsKey('voice')) {
+          if (!insert.containsKey('image') && !insert.containsKey('voice') && !insert.containsKey('money')) {
             return {'insert': '\n'};
           }
         }
@@ -450,6 +458,7 @@ class NotePageEditorState extends State<NotePageEditor> {
         'delta': _qCtrl.document.toDelta().toJson(),
         'images': _images,
         ..._voicesField(),
+        ..._moneyField(),
         'strokes': _strokes
             .map((s) => {
                   'pts': s.points.map((p) => [p.dx, p.dy]).toList(),
@@ -475,7 +484,51 @@ class NotePageEditorState extends State<NotePageEditor> {
     return kept.isEmpty ? const {} : {'voices': kept};
   }
 
+  /// `money` in the saved note: only the blocks still in the text.
+  Map<String, dynamic> _moneyField() {
+    final inText = {
+      for (final op in _qCtrl.document.toDelta().toList())
+        if (op.data is Map && (op.data as Map).containsKey('money')) (op.data as Map)['money'] as String,
+    };
+    final kept = {for (final e in _money.entries) if (inText.contains(e.key)) e.key: e.value};
+    return kept.isEmpty ? const {} : {'money': kept};
+  }
+
   // ── Public API ─────────────────────────────────────────────────────────────
+
+  /// Adds a Money block at the cursor.
+  void addMoneyBlock(String id, Map<String, dynamic> block) {
+    _money[id] = Map<String, dynamic>.from(block);
+    final at = _qCtrl.selection.baseOffset;
+    final index = (at < 0 || at > _qCtrl.document.length - 1) ? _qCtrl.document.length - 1 : at;
+    _qCtrl.document.insert(index, BlockEmbed('money', id));
+    _qCtrl.updateSelection(TextSelection.collapsed(offset: index + 1), ChangeSource.local);
+    widget.onChanged(_serialize());
+    if (mounted) setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _hideKeyboard();
+    });
+  }
+
+  void _changeMoneyBlock(String id, MoneyBlock block) {
+    setState(() => _money[id] = block.toMap());
+    widget.onChanged(_serialize());
+  }
+
+  /// Takes a block out of the text. Its details are kept, so Undo can bring it back.
+  void removeMoneyBlock(String id) {
+    var offset = 0;
+    for (final op in _qCtrl.document.toDelta().toList()) {
+      final data = op.data;
+      if (data is Map && data['money'] == id) {
+        _qCtrl.replaceText(offset, 1, '', null);
+        break;
+      }
+      offset += data is String ? data.length : 1;
+    }
+    widget.onChanged(_serialize());
+    if (mounted) setState(() {});
+  }
 
   /// Adds a voice recording at the cursor. The audio file is already in the [VoiceStore].
   void addVoice(String id, Map<String, dynamic> meta) {
@@ -1163,6 +1216,16 @@ class NotePageEditorState extends State<NotePageEditor> {
                     ? const NeverScrollableScrollPhysics()
                     : null,
                 embedBuilders: [
+                  _MoneyEmbedBuilder(
+                    blocks: _money,
+                    onChanged: _changeMoneyBlock,
+                    onDelete: removeMoneyBlock,
+                    onPointerDown: () {
+                      _suppressNextDeselect = true;
+                      _focusNode.canRequestFocus = false;
+                      _hideKeyboard();
+                    },
+                  ),
                   _VoiceEmbedBuilder(
                     voices: _voices,
                     store: _voiceStore,
@@ -1263,6 +1326,38 @@ class NotePageEditorState extends State<NotePageEditor> {
 // ─────────────────────────────────────────────────────────────────────────────
 // Image embed builder for flutter_quill
 // ─────────────────────────────────────────────────────────────────────────────
+
+class _MoneyEmbedBuilder extends EmbedBuilder {
+  final Map<String, Map<String, dynamic>> blocks;
+  final void Function(String id, MoneyBlock block) onChanged;
+  final void Function(String id) onDelete;
+  final VoidCallback onPointerDown;
+
+  _MoneyEmbedBuilder({required this.blocks, required this.onChanged, required this.onDelete, required this.onPointerDown});
+
+  @override
+  String get key => 'money';
+
+  @override
+  bool get expanded => false;
+
+  @override
+  Widget build(BuildContext context, EmbedContext embedContext) {
+    final id = embedContext.node.value.data as String;
+    final raw = blocks[id];
+    if (raw == null) return const SizedBox(height: 8);
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (_) => onPointerDown(),
+      child: MoneyCard(
+        key: ValueKey('money-$id'),
+        block: MoneyBlock.fromMap(raw),
+        onChanged: (b) => onChanged(id, b),
+        onDelete: () => onDelete(id),
+      ),
+    );
+  }
+}
 
 class _VoiceEmbedBuilder extends EmbedBuilder {
   final Map<String, Map<String, dynamic>> voices;
