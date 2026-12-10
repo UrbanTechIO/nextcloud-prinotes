@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../data/remote/api_client.dart';
 import '../providers/auth_provider.dart';
+import 'connect_helper.dart';
 
 class SetupScreen extends ConsumerStatefulWidget {
   const SetupScreen({super.key});
@@ -17,6 +18,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   final _userCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   bool _loading = false;
+  bool _showPassword = false;
   String? _error;
 
   @override
@@ -91,12 +93,20 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                 // App password
                 TextFormField(
                   controller: _passCtrl,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'App Password',
                     hintText: 'Generate in Nextcloud → Settings → Security',
-                    prefixIcon: Icon(Icons.key_outlined),
+                    prefixIcon: const Icon(Icons.key_outlined),
+                    // app passwords are long: let the user check what was typed or pasted
+                    suffixIcon: IconButton(
+                      icon: Icon(_showPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                      tooltip: _showPassword ? 'Hide password' : 'Show password',
+                      onPressed: () => setState(() => _showPassword = !_showPassword),
+                    ),
                   ),
-                  obscureText: true,
+                  obscureText: !_showPassword,
+                  autocorrect: false,
+                  enableSuggestions: false,
                   validator: (v) => v?.isEmpty == true ? 'Required' : null,
                 ),
                 const SizedBox(height: 8),
@@ -141,17 +151,18 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() { _loading = true; _error = null; });
 
-    final serverUrl = _serverCtrl.text.trimRight().replaceAll(RegExp(r'/$'), '');
+    final serverUrl = _serverCtrl.text.trim().replaceAll(RegExp(r'/+$'), '');
     final username  = _userCtrl.text.trim();
-    final password  = _passCtrl.text;
+    final password  = _passCtrl.text.trim(); // pasting often brings a space or a new line along
 
     final apiClient = ref.read(apiClientProvider);
-    final ok = await apiClient.testConnection(serverUrl, username, password);
+    final result = await connectAskingTrust(context, apiClient, serverUrl, username, password);
+    if (!mounted) return;
 
-    if (!ok) {
+    if (!result.ok) {
       setState(() {
         _loading = false;
-        _error = 'Could not connect. Check the URL and app password.';
+        _error = result.message;
       });
       return;
     }

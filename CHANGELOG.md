@@ -2,6 +2,20 @@
 
 All notable changes to PriNotes are documented here.
 
+## [1.2.11] – 2026-12-10
+
+Android app only. The Nextcloud app stays at 1.2.9.
+
+### Fixed
+- **Servers with a self-signed certificate, or one from your own authority, could not be connected** ([#1](https://github.com/UrbanTechIO/nextcloud-prinotes/issues/1)), even with the certificate installed on the phone. The app now shows the certificate and its SHA-256 fingerprint and asks *Trust this certificate?* Only that one certificate is accepted, only for that server. If the certificate is renewed, enter the app password again (Settings, Account, *Update app password*) to trust the new one.
+- A space or new line pasted along with the app password no longer makes the connection fail.
+
+### Added
+- A show/hide button on the app password fields.
+
+### Changed
+- When connecting fails, the app says why: untrusted certificate, wrong username or password, PriNotes not found at the address, server name not found, server unreachable, no answer in time, or too many attempts. Before, every failure showed the same message.
+
 ## [1.2.10] – 2026-12-03
 
 Android app only. The Nextcloud app stays at 1.2.9.

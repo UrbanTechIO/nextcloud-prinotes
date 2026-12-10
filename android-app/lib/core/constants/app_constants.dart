@@ -5,6 +5,7 @@ class AppConstants {
   static const String serverUrlKey = 'server_url';
   static const String usernameKey = 'username';
   static const String appPasswordKey = 'app_password';
+  static const String trustedCertKey = 'trusted_cert'; // 'host|port|SHA-256' the user accepted
   static const String lastSyncKey = 'last_sync';
   static const String viewModeKey = 'view_mode_grid';
   static const String vaultPasswordKey = 'vault_password_hash';

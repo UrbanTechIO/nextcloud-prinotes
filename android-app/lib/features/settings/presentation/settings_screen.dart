@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import '../../auth/presentation/connect_helper.dart';
 import 'background_picker.dart';
 import '../../todo/providers/todo_provider.dart';
 import '../../todo/reminders/reminder_settings.dart';
@@ -455,6 +456,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _updateAppPassword() async {
     final pwCtrl = TextEditingController();
     String? errorMsg;
+    var showPassword = false;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -471,8 +473,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const SizedBox(height: 12),
               TextField(
                 controller: pwCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'New app password'),
+                obscureText: !showPassword,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  labelText: 'New app password',
+                  suffixIcon: IconButton(
+                    icon: Icon(showPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                    tooltip: showPassword ? 'Hide password' : 'Show password',
+                    onPressed: () => setDialogState(() => showPassword = !showPassword),
+                  ),
+                ),
                 onChanged: (_) {
                   if (errorMsg != null) setDialogState(() => errorMsg = null);
                 },
@@ -495,9 +506,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 }
                 // Test connection before saving
                 final api = ref.read(apiClientProvider);
-                final ok = await api.testConnection(_serverUrl, _username, pw);
-                if (!ok) {
-                  setDialogState(() => errorMsg = 'Connection failed — check the password and try again');
+                final result = await connectAskingTrust(ctx, api, _serverUrl, _username, pw);
+                if (!ctx.mounted) return;
+                if (!result.ok) {
+                  setDialogState(() => errorMsg = result.message);
                   return;
                 }
                 await _storage.write(key: AppConstants.appPasswordKey, value: pw);
