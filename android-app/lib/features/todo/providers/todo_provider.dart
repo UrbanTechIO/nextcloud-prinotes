@@ -123,6 +123,9 @@ Future<void> saveTodoView(TodoViewSel v) async {
   } catch (_) {}
 }
 
+/// A task whose steps the To-Do page should open as soon as it shows (set when the widget's check is tapped).
+final todoStepsToOpenProvider = StateProvider<int?>((_) => null);
+
 /// Whether the glowing card of missed tasks shows on the Notes and To-Do pages (Settings → Tasks).
 /// Overridden in main() with the stored choice, so a switched-off card never flashes at start.
 final missedCardInitialProvider = Provider<bool>((_) => true);

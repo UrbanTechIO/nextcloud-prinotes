@@ -2,6 +2,19 @@
 
 All notable changes to PriNotes are documented here.
 
+## [1.2.12] – 2026-12-15
+
+Android app only. The Nextcloud app stays at 1.2.9.
+
+### Changed
+- **The round check on a task with steps.** When a task has two or more unfinished steps, tapping its circle no longer finishes the whole task. It opens the steps inside the task card, each with its own circle, so you tick them one by one. Tapping the circle again closes the steps.
+  - Ticking the last step finishes the whole task.
+  - With one unfinished step left, the circle works like on any task: it finishes the task and ticks that step.
+  - Tapping the circle of a finished task puts it back among the unfinished tasks, and its steps stay ticked. Unticking a step of a finished task does the same.
+  - This works the same in the missed tasks card (its steps open inside that card) and in the task details, where the check shows a short hint while steps are open.
+  - On the home-screen To-Do widget, the check on a task with several unfinished steps opens PriNotes on that task with its steps open, instead of finishing it.
+  - Tasks without steps, the *mark finished* button for several selected tasks, and the Done button on a reminder notification work as before.
+
 ## [1.2.11] – 2026-12-10
 
 Android app only. The Nextcloud app stays at 1.2.9.

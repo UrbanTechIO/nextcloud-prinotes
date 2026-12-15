@@ -26,6 +26,21 @@ class TodoStep {
   static String encode(List<TodoStep> steps) => jsonEncode(steps.map((s) => s.toJson()).toList());
 }
 
+/// What a tap on a task's round check did.
+enum CircleResult {
+  /// The task is finished (with its last open step, if it had one).
+  finished,
+
+  /// A finished task is back among the unfinished.
+  reopened,
+
+  /// The task has two or more unfinished steps: nothing is finished, the caller shows the steps.
+  stepsOpened,
+}
+
+/// How many steps of a task are not ticked yet.
+int unfinishedSteps(String rawSteps) => TodoStep.decode(rawSteps).where((s) => !s.done).length;
+
 int nowSeconds() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
 String localDateString([DateTime? d]) {
@@ -107,6 +122,48 @@ class TodoRepository {
     final t = await db.getTodoById(id);
     if (t == null) return;
     await setDone(id, !t.isDone);
+  }
+
+  TodosCompanion _doneState(bool done) => TodosCompanion(
+        isDone: Value(done),
+        doneAt: Value(done ? nowSeconds() : null),
+        reminderSent: done ? const Value.absent() : const Value(false),
+      );
+
+  /// A tap on a task's round check. A task with two or more unfinished steps is not finished by it: the
+  /// steps are ticked one by one, and with one left the check finishes the task, that step included.
+  Future<CircleResult> tapCircle(int id) async {
+    final t = await db.getTodoById(id);
+    if (t == null) return CircleResult.finished;
+    if (t.isDone) {
+      await setDone(id, false);
+      return CircleResult.reopened;
+    }
+    final steps = TodoStep.decode(t.steps);
+    final open = steps.where((s) => !s.done).length;
+    if (open >= 2) return CircleResult.stepsOpened;
+    await updateTodo(
+      id,
+      open == 1
+          ? _doneState(true).copyWith(steps: Value(TodoStep.encode([for (final s in steps) TodoStep(s.id, s.text, true)])))
+          : _doneState(true),
+    );
+    return CircleResult.finished;
+  }
+
+  /// Ticks or unticks one step. The last open step finishes the task; unticking a step of a finished task
+  /// puts it back among the unfinished.
+  Future<void> toggleStep(int id, String stepId) async {
+    final t = await db.getTodoById(id);
+    if (t == null) return;
+    final steps = TodoStep.decode(t.steps);
+    if (!steps.any((s) => s.id == stepId)) return;
+    final next = [for (final s in steps) s.id == stepId ? TodoStep(s.id, s.text, !s.done) : s];
+    final allDone = next.every((s) => s.done);
+    var patch = TodosCompanion(steps: Value(TodoStep.encode(next)));
+    if (allDone && !t.isDone) patch = patch.copyWith(isDone: const Value(true), doneAt: Value(nowSeconds()));
+    if (!allDone && t.isDone) patch = patch.copyWith(isDone: const Value(false), doneAt: const Value(null), reminderSent: const Value(false));
+    await updateTodo(id, patch);
   }
 
   /// Deletes a task and returns a snapshot of it, so the caller can offer Undo via [restoreTodo].

@@ -6,6 +6,7 @@ import '../../../core/theme/glass.dart';
 import '../../../data/local/database.dart';
 import '../data/todo_repository.dart';
 import '../providers/todo_provider.dart';
+import 'steps_checklist.dart';
 import 'todo_detail_sheet.dart';
 
 /// Open tasks whose due date has passed, in the order they were made.
@@ -46,6 +47,7 @@ class _MissedTasksCardState extends ConsumerState<MissedTasksCard> with SingleTi
     _glow = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
   }
   final _tour = GlobalKey();
+  int? _stepsOpenFor; // the task whose steps are open inside the card
   int? _currentId; // the task shown; kept by id so a finished or changed task does not shift the others
   int _index = 0;
 
@@ -104,12 +106,18 @@ class _MissedTasksCardState extends ConsumerState<MissedTasksCard> with SingleTi
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: () => showTodoDetailSheet(context, todo.id),
-          child: Row(children: [
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
             // The circle and the space around it finish the task.
             GestureDetector(
               key: ValueKey('missed-check-${todo.id}'),
               behavior: HitTestBehavior.opaque,
-              onTap: () => ref.read(todoRepositoryProvider).toggleDone(todo.id),
+              onTap: () async {
+                final result = await ref.read(todoRepositoryProvider).tapCircle(todo.id);
+                if (!mounted) return;
+                setState(() => _stepsOpenFor =
+                    result == CircleResult.stepsOpened && _stepsOpenFor != todo.id ? todo.id : null);
+              },
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
                 child: Container(
@@ -129,6 +137,18 @@ class _MissedTasksCardState extends ConsumerState<MissedTasksCard> with SingleTi
                 ]),
               ),
             ),
+          ]),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            alignment: Alignment.topCenter,
+            child: _stepsOpenFor == todo.id
+                ? StepsChecklist(
+                    steps: TodoStep.decode(todo.steps),
+                    indent: 48,
+                    onToggle: (id) => ref.read(todoRepositoryProvider).toggleStep(todo.id, id),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
           ]),
         ),
       ),

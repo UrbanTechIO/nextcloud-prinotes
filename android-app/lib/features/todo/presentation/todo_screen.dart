@@ -9,6 +9,7 @@ import '../providers/todo_provider.dart';
 import '../reminders/todo_reminders.dart';
 import '../../notes/providers/notes_provider.dart' show databaseProvider;
 import 'missed_card.dart';
+import 'steps_checklist.dart';
 import 'todo_detail_sheet.dart';
 import 'todo_drawer.dart';
 import 'todo_list_form.dart';
@@ -22,6 +23,7 @@ class TodoScreen extends ConsumerStatefulWidget {
 
 class _TodoScreenState extends ConsumerState<TodoScreen> {
   bool _showFinished = false;
+  final Set<int> _expanded = {}; // tasks whose steps are open inside their card
   final Set<int> _sel = {};
   bool get _selecting => _sel.isNotEmpty;
 
@@ -60,6 +62,14 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
       }
     }
     final today = localDateString();
+    // The widget's check on a task with several open steps opens the app here, with that task's steps open.
+    final toOpen = ref.watch(todoStepsToOpenProvider);
+    if (toOpen != null && todos.any((t) => t.id == toOpen)) {
+      _expanded.add(toOpen);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(todoStepsToOpenProvider.notifier).state = null;
+      });
+    }
     final open = openTodosFor(todos, lists, view, today);
     final finished = finishedTodosFor(todos, lists, view, today);
     final showPath = view.smart != null || lists.any((l) => l.parentLocalId == view.listId);
@@ -186,7 +196,8 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
         TourStep(_tMissed, 'Missed tasks',
             'Tasks past their due date show here. Swipe for the next one, tap the circle to finish it, or tap the card to open it.',
             covers: 'missed'),
-        TourStep(_tCheck, 'Finish a task', 'Tap the circle, or anywhere on the left strip of the task.'),
+        TourStep(_tCheck, 'Finish a task',
+            'Tap the circle, or anywhere on the left strip of the task. With several steps left, it opens the steps so you can tick them one by one; the last one finishes the task.'),
         TourStep(_tStar, 'Important', 'Star a task to find it under Important.'),
         TourStep(_tCard, 'Task details',
             'Tap a task for steps, due date, reminder, repeat, category and a note. Hold it to select several.'),
@@ -196,8 +207,24 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
         TourStep(_tSync, 'Sync', 'Tasks sync with your Nextcloud Tasks on their own. Tap to sync right now.'),
       ];
 
+  /// The round check. With two or more unfinished steps it opens (or closes) the steps in the card.
+  Future<void> _circle(Todo t) async {
+    final repo = ref.read(todoRepositoryProvider);
+    final result = await repo.tapCircle(t.id);
+    if (!mounted) return;
+    setState(() {
+      if (result == CircleResult.stepsOpened) {
+        _expanded.contains(t.id) ? _expanded.remove(t.id) : _expanded.add(t.id);
+      } else {
+        _expanded.remove(t.id);
+      }
+    });
+  }
+
   Widget _card(Todo t, List<TodoList> lists, bool showPath, TodoRepository repo, {bool first = false}) => _TodoCard(
         key: ValueKey('card-${t.id}'),
+        expanded: _expanded.contains(t.id) && !t.isDone,
+        onCircle: () => _circle(t),
         tourKeys: first ? (_tCard, _tCheck, _tStar) : null,
         todo: t,
         path: showPath ? listPath(lists, t.listLocalId) : '',
@@ -249,6 +276,10 @@ class _TodoCard extends ConsumerWidget {
   final bool selected;
   final VoidCallback onToggleSelect;
 
+  /// The steps are open inside the card, and what the round check does.
+  final bool expanded;
+  final VoidCallback onCircle;
+
   /// The first task carries the tour's keys: (card, check strip, star).
   final (GlobalKey, GlobalKey, GlobalKey)? tourKeys;
   const _TodoCard({
@@ -260,6 +291,8 @@ class _TodoCard extends ConsumerWidget {
     required this.selecting,
     required this.selected,
     required this.onToggleSelect,
+    required this.expanded,
+    required this.onCircle,
   });
 
   @override
@@ -298,12 +331,14 @@ class _TodoCard extends ConsumerWidget {
           action: SnackBarAction(label: 'Undo', onPressed: () => repo.restoreTodo(snap)),
         ));
       },
-      child: _wrap(glass, scheme, Stack(key: tourKeys?.$1, children: [
-        Card(
+      child: _wrap(glass, scheme, Card(
+        key: tourKeys?.$1,
         margin: glass.glass ? EdgeInsets.zero : const EdgeInsets.symmetric(vertical: 4),
         color: glass.glass ? Colors.transparent : (selected ? scheme.primary.withValues(alpha: 0.18) : null),
         shape: glass.glass ? const RoundedRectangleBorder() : null,
-        child: Opacity(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Stack(children: [
+        Opacity(
           opacity: todo.isDone ? 0.6 : 1,
           child: ListTile(
             onTap: selecting ? onToggleSelect : () => showTodoDetailSheet(context, todo.id),
@@ -330,8 +365,7 @@ class _TodoCard extends ConsumerWidget {
             ),
           ),
         ),
-      ),
-        // The whole strip on the left, top to bottom, acts as the round check: easier to hit than the circle.
+        // The whole strip on the left of the task's own row acts as the round check: easier to hit than the circle.
         Positioned(
           left: 0,
           top: 0,
@@ -340,11 +374,21 @@ class _TodoCard extends ConsumerWidget {
           child: GestureDetector(
             key: tourKeys?.$2 ?? ValueKey('check-area-${todo.id}'),
             behavior: HitTestBehavior.opaque,
-            onTap: selecting ? onToggleSelect : () => repo.toggleDone(todo.id),
+            onTap: selecting ? onToggleSelect : onCircle,
             onLongPress: onToggleSelect,
           ),
         ),
-      ])),
+          ]),
+          // The steps, open when the round check was tapped on a task with several unfinished steps.
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            alignment: Alignment.topCenter,
+            child: expanded
+                ? StepsChecklist(steps: steps, onToggle: (id) => repo.toggleStep(todo.id, id))
+                : const SizedBox(width: double.infinity),
+          ),
+        ]),
+      )),
     );
   }
 

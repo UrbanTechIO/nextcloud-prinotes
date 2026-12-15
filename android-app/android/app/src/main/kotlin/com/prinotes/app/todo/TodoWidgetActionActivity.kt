@@ -18,7 +18,7 @@ class TodoWidgetActionActivity : Activity() {
             "open" -> startActivity(
                 Intent(this, MainActivity::class.java)
                     .setAction("es.antonborri.home_widget.action.LAUNCH")
-                    .setData(Uri.parse("todo://open?id=$id"))
+                    .setData(Uri.parse("todo://open?id=$id" + if (intent.getBooleanExtra("steps", false)) "&steps=1" else ""))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             )
         }

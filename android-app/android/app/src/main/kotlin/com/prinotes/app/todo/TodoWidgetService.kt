@@ -40,7 +40,12 @@ class TodoWidgetService : RemoteViewsService() {
             rv.setTextColor(R.id.sub, if (r.overdue) 0xFFFCA5A5.toInt() else 0xFF94A3B8.toInt())
             rv.setViewVisibility(R.id.star, if (r.important) android.view.View.VISIBLE else android.view.View.GONE)
 
-            rv.setOnClickFillInIntent(R.id.check, Intent().putExtra("op", "complete").putExtra("id", r.id))
+            // A task with several unfinished steps is not finished by its check: the app opens on the task, steps open.
+            rv.setOnClickFillInIntent(
+                R.id.check,
+                if (r.openSteps >= 2) Intent().putExtra("op", "open").putExtra("id", r.id).putExtra("steps", true)
+                else Intent().putExtra("op", "complete").putExtra("id", r.id),
+            )
             rv.setOnClickFillInIntent(R.id.row_text, Intent().putExtra("op", "open").putExtra("id", r.id))
             return rv
         }

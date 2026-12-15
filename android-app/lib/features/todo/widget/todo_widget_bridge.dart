@@ -57,6 +57,8 @@ class TodoWidgetBridge {
               'dueDate': t.dueDate,
               'remindAt': t.remindAt,
               'important': t.isImportant,
+              // two or more: the widget's check opens the app on the task instead of finishing it
+              'openSteps': unfinishedSteps(t.steps),
             })
         .toList();
 
@@ -66,6 +68,14 @@ class TodoWidgetBridge {
       await HomeWidget.updateWidget(qualifiedAndroidName: cls);
     }
   }
+}
+
+/// A tap on a widget row's check. Only tasks without several open steps are finished here; the widget
+/// itself sends the others to the app (this is the safety net for a stale snapshot).
+Future<void> completeFromWidget(TodoRepository repo, int id) async {
+  final t = await repo.db.getTodoById(id);
+  if (t == null || t.isDone) return; // the widget only lists unfinished tasks: never reopen from here
+  await repo.tapCircle(id);
 }
 
 /// Invoked by the home_widget background receiver (also when the app is closed).
@@ -82,7 +92,7 @@ Future<void> todoWidgetBackgroundCallback(Uri? uri) async {
       try {
         if (op['op'] == 'complete') {
           final id = (op['id'] as num?)?.toInt();
-          if (id != null && id > 0) await repo.setDone(id, true);
+          if (id != null && id > 0) await completeFromWidget(repo, id);
         } else if (op['op'] == 'add') {
           final title = (op['title'] as String?)?.trim() ?? '';
           if (title.isEmpty) continue;

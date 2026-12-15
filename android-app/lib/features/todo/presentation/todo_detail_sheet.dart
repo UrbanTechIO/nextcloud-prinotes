@@ -114,7 +114,16 @@ class _TodoDetailState extends ConsumerState<_TodoDetail> {
             ),
           ]),
           Row(children: [
-            Checkbox(shape: const CircleBorder(), value: t.isDone, onChanged: (_) => _repo.toggleDone(t.id)),
+            Checkbox(
+              shape: const CircleBorder(),
+              value: t.isDone,
+              onChanged: (_) async {
+                final messenger = ScaffoldMessenger.of(context);
+                if (await _repo.tapCircle(t.id) == CircleResult.stepsOpened) {
+                  messenger.showSnackBar(const SnackBar(content: Text('Tick off the steps first. The last step finishes the task.')));
+                }
+              },
+            ),
             Expanded(
               child: TextField(
                 controller: _title,
@@ -132,7 +141,7 @@ class _TodoDetailState extends ConsumerState<_TodoDetail> {
                 shape: const CircleBorder(),
                 visualDensity: VisualDensity.compact,
                 value: s.done,
-                onChanged: (_) => _saveSteps(t, [for (final x in steps) x.id == s.id ? TodoStep(x.id, x.text, !x.done) : x]),
+                onChanged: (_) => _repo.toggleStep(t.id, s.id),
               ),
               Expanded(child: Text(s.text, style: TextStyle(decoration: s.done ? TextDecoration.lineThrough : null))),
               IconButton(

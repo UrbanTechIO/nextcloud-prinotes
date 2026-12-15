@@ -96,7 +96,10 @@ Future<void> main() async {
 
   // Tapping a task in the home-screen widget, or a reminder notification, opens the To-Do page on that
   // task's category.
-  void openTask(int? id) => openTodoFromTap(container, id);
+  void openTask(int? id, {bool steps = false}) {
+    if (steps && id != null) container.read(todoStepsToOpenProvider.notifier).state = id;
+    openTodoFromTap(container, id);
+  }
   TodoReminders.onOpenTask = openTask;
   void openMoney(Uri? uri) {
     final action = MoneyAction.fromUri(uri);
@@ -104,14 +107,15 @@ Future<void> main() async {
   }
 
   HomeWidget.widgetClicked.listen((uri) {
-    if (uri?.scheme == 'todo') openTask(taskIdFromWidgetUri(uri));
+    if (uri?.scheme == 'todo') openTask(taskIdFromWidgetUri(uri), steps: stepsFromWidgetUri(uri));
     openMoney(uri);
   });
   // The Money widget follows the notes while the app runs.
   MoneyWidgetBridge.watch(container.read(databaseProvider));
   final launchedFrom = await HomeWidget.initiallyLaunchedFromHomeWidget();
   if (launchedFrom?.scheme == 'todo') {
-    WidgetsBinding.instance.addPostFrameCallback((_) => openTask(taskIdFromWidgetUri(launchedFrom)));
+    WidgetsBinding.instance.addPostFrameCallback(
+        (_) => openTask(taskIdFromWidgetUri(launchedFrom), steps: stepsFromWidgetUri(launchedFrom)));
   } else if (launchedFrom?.scheme == 'money') {
     WidgetsBinding.instance.addPostFrameCallback((_) => openMoney(launchedFrom));
   } else {

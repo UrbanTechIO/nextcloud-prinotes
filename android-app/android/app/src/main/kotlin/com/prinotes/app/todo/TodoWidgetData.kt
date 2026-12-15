@@ -29,6 +29,8 @@ object TodoWidgetData {
         val remindAt: Long?,
         val important: Boolean,
         val overdue: Boolean,
+        /** Unfinished steps: with two or more, the check opens the app on the task instead of finishing it. */
+        val openSteps: Int = 0,
     )
 
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -134,6 +136,7 @@ object TodoWidgetData {
                 id, t.getString("title"), t.optString("listPath", ""), due,
                 if (t.isNull("remindAt")) null else t.getLong("remindAt"),
                 t.optBoolean("important"), due != null && due < today,
+                t.optInt("openSteps", 0),
             )
         }
         return out.sortedWith(

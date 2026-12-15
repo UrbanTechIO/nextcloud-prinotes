@@ -12,6 +12,10 @@ int? taskIdFromWidgetUri(Uri? uri) {
   return (id == null || id <= 0) ? null : id;
 }
 
+/// True when the widget's check was tapped on a task with several open steps: the app opens on that task
+/// with its steps open (`todo://open?id=12&steps=1`).
+bool stepsFromWidgetUri(Uri? uri) => uri?.queryParameters['steps'] == '1';
+
 /// Task id stored in a reminder notification, or null.
 int? taskIdFromPayload(String? payload) => int.tryParse(payload ?? '');
 
