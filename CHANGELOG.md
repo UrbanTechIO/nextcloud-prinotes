@@ -2,6 +2,13 @@
 
 All notable changes to PriNotes are documented here.
 
+## [1.2.13] – 2026-12-18
+
+Android app only. The Nextcloud app stays at 1.2.9.
+
+### Fixed
+- **The screen showed only half of the app until it was closed and opened again.** After leaving PriNotes while the keyboard was open (for example pressing Home or switching apps), the lists, the missed tasks card and the + button could stay squeezed into the top half of the screen, as if the keyboard were still there. The app now takes the screen's real size again as soon as it is back in front. It also applies to the small window of the Money widget.
+
 ## [1.2.12] – 2026-12-15
 
 Android app only. The Nextcloud app stays at 1.2.9.
