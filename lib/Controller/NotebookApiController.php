@@ -21,12 +21,16 @@ class NotebookApiController extends OCSController {
         parent::__construct($appName, $request);
     }
 
-    /** @NoAdminRequired @NoCSRFRequired */
+    /**
+     * @NoAdminRequired
+     */
     public function index(): DataResponse {
         return new DataResponse($this->notebookService->getAll($this->userId));
     }
 
-    /** @NoAdminRequired @NoCSRFRequired */
+    /**
+     * @NoAdminRequired
+     */
     public function show(int $id): DataResponse {
         try {
             return new DataResponse($this->notebookService->get($id, $this->userId));
@@ -35,14 +39,18 @@ class NotebookApiController extends OCSController {
         }
     }
 
-    /** @NoAdminRequired @NoCSRFRequired */
+    /**
+     * @NoAdminRequired
+     */
     public function create(): DataResponse {
         $data = $this->request->getParams();
         unset($data['_route']);
         return new DataResponse($this->notebookService->create($this->userId, $data), 201);
     }
 
-    /** @NoAdminRequired @NoCSRFRequired */
+    /**
+     * @NoAdminRequired
+     */
     public function update(int $id): DataResponse {
         $data = $this->request->getParams();
         unset($data['_route']);
@@ -53,7 +61,9 @@ class NotebookApiController extends OCSController {
         }
     }
 
-    /** @NoAdminRequired @NoCSRFRequired */
+    /**
+     * @NoAdminRequired
+     */
     public function destroy(int $id): DataResponse {
         try {
             $this->notebookService->delete($id, $this->userId);

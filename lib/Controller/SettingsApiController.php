@@ -19,12 +19,16 @@ class SettingsApiController extends OCSController {
         parent::__construct($appName, $request);
     }
 
-    /** @NoAdminRequired @NoCSRFRequired */
+    /**
+     * @NoAdminRequired
+     */
     public function get(): DataResponse {
         return new DataResponse($this->settingsService->getAll($this->userId));
     }
 
-    /** @NoAdminRequired @NoCSRFRequired */
+    /**
+     * @NoAdminRequired
+     */
     public function set(): DataResponse {
         $data = json_decode($this->request->getBody(), true) ?? [];
         $this->settingsService->setMany($this->userId, $data);

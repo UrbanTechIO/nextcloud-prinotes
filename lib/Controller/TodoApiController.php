@@ -23,12 +23,16 @@ class TodoApiController extends OCSController {
         parent::__construct($appName, $request);
     }
 
-    /** @NoAdminRequired @NoCSRFRequired */
+    /**
+     * @NoAdminRequired
+     */
     public function index(): DataResponse {
         return new DataResponse($this->service->getAll($this->userId));
     }
 
-    /** @NoAdminRequired @NoCSRFRequired */
+    /**
+     * @NoAdminRequired
+     */
     public function create(): DataResponse {
         $data = $this->request->getParams();
         unset($data['_route']);
@@ -39,7 +43,9 @@ class TodoApiController extends OCSController {
         }
     }
 
-    /** @NoAdminRequired @NoCSRFRequired */
+    /**
+     * @NoAdminRequired
+     */
     public function update(int $id): DataResponse {
         $data = $this->request->getParams();
         unset($data['_route']);
@@ -52,7 +58,9 @@ class TodoApiController extends OCSController {
         }
     }
 
-    /** @NoAdminRequired @NoCSRFRequired */
+    /**
+     * @NoAdminRequired
+     */
     public function destroy(int $id): DataResponse {
         try {
             $this->service->delete($id, $this->userId);

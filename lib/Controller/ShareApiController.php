@@ -25,7 +25,9 @@ class ShareApiController extends OCSController {
         parent::__construct($appName, $request);
     }
 
-    /** @NoAdminRequired @NoCSRFRequired */
+    /**
+     * @NoAdminRequired
+     */
     public function index(int $noteId): DataResponse {
         try {
             return new DataResponse($this->shareService->getSharesForNote($noteId, $this->userId));
@@ -34,7 +36,9 @@ class ShareApiController extends OCSController {
         }
     }
 
-    /** @NoAdminRequired @NoCSRFRequired */
+    /**
+     * @NoAdminRequired
+     */
     public function create(int $noteId): DataResponse {
         $data = $this->request->getParams();
         unset($data['_route']);
@@ -45,7 +49,9 @@ class ShareApiController extends OCSController {
         }
     }
 
-    /** @NoAdminRequired @NoCSRFRequired */
+    /**
+     * @NoAdminRequired
+     */
     public function destroy(int $noteId, int $shareId): DataResponse {
         try {
             $this->shareService->deleteShare($noteId, $shareId, $this->userId);

@@ -2,6 +2,15 @@
 
 All notable changes to PriNotes are documented here.
 
+## [1.2.14] – 2027-01-01
+
+Nextcloud app only (web and server). The Android app stays at 1.2.13.
+
+### Fixed
+- **Users who are not Nextcloud administrators could not use To-Do, notebooks, tags, reminders, settings or sharing** ([#7](https://github.com/UrbanTechIO/nextcloud-prinotes/issues/7)). The server refused them with error 403: a new to-do or notebook did not appear, or was gone after a reload. Notes worked. Nextcloud did not read the permission written on one line in those parts of the app. This affected the web app, and the Android app when signed in as such a user. Updating the Nextcloud app is enough.
+
+Thanks to @Loogosh for the clear report and analysis.
+
 ## [1.2.13] – 2026-12-18
 
 Android app only. The Nextcloud app stays at 1.2.9.
