@@ -68,7 +68,7 @@ class NoteService {
 
         // Accept both array of IDs and empty array so tags sync correctly from mobile
         if (array_key_exists('tags', $data)) {
-            $this->tagMapper->setTagsForNote($note->getId(), (array)$data['tags']);
+            $this->setOwnTags($note->getId(), $userId, (array)$data['tags']);
         }
 
         return $this->hydrate($note, includeContent: true);
@@ -133,10 +133,16 @@ class NoteService {
         $note = $this->noteMapper->update($note);
 
         if (array_key_exists('tags', $data)) {
-            $this->tagMapper->setTagsForNote($note->getId(), $data['tags']);
+            $this->setOwnTags($note->getId(), $userId, (array)$data['tags']);
         }
 
         return $this->hydrate($note, includeContent: true);
+    }
+
+    /** Tag ids that are not the user's own are ignored. */
+    private function setOwnTags(int $noteId, string $userId, array $tagIds): void {
+        $owned = array_map(fn($tag) => (int)$tag->getId(), $this->tagMapper->findAll($userId));
+        $this->tagMapper->setTagsForNote($noteId, TagOwnership::onlyOwned($tagIds, $owned));
     }
 
     public function trash(int $id, string $userId): void {
@@ -211,7 +217,7 @@ class NoteService {
     // ── Private helpers ───────────────────────────────────────────────────────
 
     private function hydrate(Note $note, bool $includeContent = false): array {
-        $tags = $this->tagMapper->findTagsForNote($note->getId());
+        $tags = $this->tagMapper->findTagsForNote($note->getId(), $note->getUserId());
         $note->tags = array_map(fn($t) => $t->jsonSerialize(), $tags);
         return $note->jsonSerialize($includeContent);
     }

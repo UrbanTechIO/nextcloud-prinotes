@@ -31,12 +31,14 @@ class TagMapper extends QBMapper {
         return $this->findEntity($qb);
     }
 
-    public function findTagsForNote(int $noteId): array {
+    /** The note's tags, limited to its owner's own: a link to another user's tag is never shown. */
+    public function findTagsForNote(int $noteId, string $userId): array {
         $qb = $this->db->getQueryBuilder();
         $qb->select('t.*')
             ->from($this->getTableName(), 't')
             ->innerJoin('t', 'prinotes_note_tags', 'nt', 't.id = nt.tag_id')
-            ->where($qb->expr()->eq('nt.note_id', $qb->createNamedParameter($noteId, IQueryBuilder::PARAM_INT)));
+            ->where($qb->expr()->eq('nt.note_id', $qb->createNamedParameter($noteId, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->eq('t.user_id', $qb->createNamedParameter($userId)));
         return $this->findEntities($qb);
     }
 

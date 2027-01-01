@@ -2,6 +2,13 @@
 
 All notable changes to PriNotes are documented here.
 
+## [1.2.15] – 2027-01-01
+
+Nextcloud app only (server). The Android app stays at 1.2.13.
+
+### Fixed
+- A note could be given a tag that belongs to another user, by sending that tag's number, which then showed the other user's tag name and colour. Notes now only take and show their owner's tags.
+
 ## [1.2.14] – 2027-01-01
 
 Nextcloud app only (web and server). The Android app stays at 1.2.13.
